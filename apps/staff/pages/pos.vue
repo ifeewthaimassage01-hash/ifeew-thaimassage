@@ -146,6 +146,36 @@ const picked = ref<string[]>([]) // option_id ต่อคน (คนละ 1 �
 const starts = ref<AvailableSlot[]>([])
 const startAt = ref<string | null>(null)
 const startsLoading = ref(false)
+
+// เวลาเริ่ม = dropdown ชั่วโมง + นาที (ทุก 10 นาที) เลือกได้เฉพาะช่วงที่ว่างจริงจากเซิร์ฟเวอร์
+const slotParts = (s: AvailableSlot) => ({ h: s.time.slice(0, 2), m: s.time.slice(3, 5) })
+const currentParts = computed(() => {
+  const s = starts.value.find((x) => x.starts_at === startAt.value)
+  return s ? slotParts(s) : null
+})
+const hourItems = computed(() => [...new Set(starts.value.map((s) => slotParts(s).h))].map((h) => `${h} น.`))
+const minuteItems = computed(() => {
+  const h = currentParts.value?.h
+  return starts.value.filter((s) => slotParts(s).h === h).map((s) => `${slotParts(s).m} นาที`)
+})
+const startHour = computed({
+  get: () => (currentParts.value ? `${currentParts.value.h} น.` : undefined),
+  set: (v?: string) => {
+    const h = v?.slice(0, 2)
+    const inHour = starts.value.filter((s) => slotParts(s).h === h)
+    // คงนาทีเดิมถ้าชั่วโมงใหม่มี ไม่งั้นใช้ช่วงแรกของชั่วโมงนั้น
+    const keep = inHour.find((s) => slotParts(s).m === currentParts.value?.m)
+    startAt.value = (keep ?? inHour[0])?.starts_at ?? startAt.value
+  },
+})
+const startMinute = computed({
+  get: () => (currentParts.value ? `${currentParts.value.m} นาที` : undefined),
+  set: (v?: string) => {
+    const m = v?.slice(0, 2)
+    const hit = starts.value.find((s) => slotParts(s).h === currentParts.value?.h && slotParts(s).m === m)
+    if (hit) startAt.value = hit.starts_at
+  },
+})
 let idemKey = newIdempotencyKey()
 
 const optionOf = (id: string) => catalog.value.find((c) => c.option_id === id)
@@ -601,19 +631,11 @@ async function submitWalkIn() {
           </p>
         </div>
         <div class="grid gap-2">
-          <p class="m-0 text-[15px] font-medium text-heading">เริ่มกี่โมง <span class="font-normal text-muted-foreground">(เลือกเวลาที่เร็วที่สุดไว้ให้แล้ว)</span></p>
+          <p class="m-0 text-[15px] font-medium text-heading">เริ่มกี่โมง <span class="font-normal text-muted-foreground">(ตั้งเป็นเวลาปัจจุบันไว้ให้แล้ว)</span></p>
           <LoadingBar v-if="startsLoading" />
-          <div v-if="starts.length" class="grid grid-cols-3 gap-2 sm:grid-cols-5" role="radiogroup" aria-label="เวลาเริ่ม">
-            <button
-              v-for="s in starts"
-              :key="s.starts_at"
-              type="button"
-              role="radio"
-              :aria-checked="startAt === s.starts_at"
-              class="h-11 rounded-lg border text-[15px] font-medium transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-              :class="startAt === s.starts_at ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-heading hover:bg-muted'"
-              @click="startAt = s.starts_at"
-            ><span class="num">{{ s.time }}</span></button>
+          <div v-if="starts.length" class="grid max-w-sm grid-cols-2 gap-3">
+            <SelectField v-model="startHour" :items="hourItems" label="ชั่วโมง" />
+            <SelectField v-model="startMinute" :items="minuteItems" label="นาที" />
           </div>
           <p v-else-if="!startsLoading" class="m-0 rounded-xl border border-dashed border-input px-4 py-6 text-center text-[15px] text-muted-foreground">
             วันนี้ไม่มีเวลาว่างสำหรับบริการนี้แล้ว
