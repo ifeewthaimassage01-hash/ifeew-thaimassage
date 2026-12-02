@@ -17,6 +17,8 @@ const props = withDefaults(
     /** ใช้เมื่อไม่มี label ที่มองเห็น */
     ariaLabel?: string
     class?: HTMLAttributes['class']
+    /** class ของรายการที่เปิดลงมา เช่น 'max-h-60' เพื่อจำกัดความสูง */
+    contentClass?: HTMLAttributes['class']
   }>(),
   { itemTitle: 'title', itemValue: 'value', placeholder: 'เลือก' },
 )
@@ -46,7 +48,7 @@ function onSelect(key: unknown) {
       <SelectTrigger :id="id" class="w-full min-w-0 [&>span]:truncate" :aria-label="label ? undefined : ariaLabel" :aria-describedby="hint ? `${id}-d` : undefined">
         <SelectValue :placeholder="placeholder" />
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent :class="contentClass">
         <SelectItem v-for="o in options" :key="o.key" :value="o.key">{{ o.title }}</SelectItem>
       </SelectContent>
     </Select>

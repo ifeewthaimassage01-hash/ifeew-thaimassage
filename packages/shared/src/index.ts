@@ -293,6 +293,12 @@ export interface AvailableSlot {
   time: string
 }
 
+/** เวลาเริ่มของหน้า POS — คืนทุกช่วง รวมช่วงที่เต็ม (full) พร้อมทรัพยากรที่ไม่พอ */
+export interface PosStartSlot extends AvailableSlot {
+  full: boolean
+  resources: Array<{ name: string; used: number; capacity: number; need: number }>
+}
+
 export interface StaffBookingDeposit {
   deposit_id: string
   status: 'PENDING_REVIEW' | 'VERIFIED' | 'REJECTED'

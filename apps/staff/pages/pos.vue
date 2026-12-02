@@ -10,7 +10,7 @@ import {
   formatDuration,
   formatQueueNumber,
   newIdempotencyKey,
-  type AvailableSlot,
+  type PosStartSlot,
   type Database,
   type PosOrder,
   type StaffBookingRow,
@@ -143,39 +143,48 @@ const step = ref<1 | 2 | 3 | 4>(1)
 const customerLabel = ref('ลูกค้าทั่วไป')
 const catalog = ref<CatalogRow[]>([])
 const picked = ref<string[]>([]) // option_id ต่อคน (คนละ 1 รายการ)
-const starts = ref<AvailableSlot[]>([])
+const starts = ref<PosStartSlot[]>([])
 const startAt = ref<string | null>(null)
 const startsLoading = ref(false)
 
-// เวลาเริ่ม = dropdown ชั่วโมง + นาที (ทุก 10 นาที) เลือกได้เฉพาะช่วงที่ว่างจริงจากเซิร์ฟเวอร์
-const slotParts = (s: AvailableSlot) => ({ h: s.time.slice(0, 2), m: s.time.slice(3, 5) })
-const currentParts = computed(() => {
-  const s = starts.value.find((x) => x.starts_at === startAt.value)
-  return s ? slotParts(s) : null
+// เวลาเริ่ม = dropdown ชั่วโมง + นาที (ทุก 5 นาที) ช่วงที่เต็มติดป้าย "เต็ม" และกดไปต่อไม่ได้
+const slotParts = (s: PosStartSlot) => ({ h: s.time.slice(0, 2), m: s.time.slice(3, 5) })
+const currentSlot = computed(() => starts.value.find((x) => x.starts_at === startAt.value) ?? null)
+const currentParts = computed(() => (currentSlot.value ? slotParts(currentSlot.value) : null))
+const slotFull = computed(() => currentSlot.value?.full === true)
+const hourItems = computed(() => {
+  const hours = [...new Set(starts.value.map((s) => slotParts(s).h))]
+  return hours.map((h) => {
+    const allFull = starts.value.filter((s) => slotParts(s).h === h).every((s) => s.full)
+    return { title: `${h} น.${allFull ? ' · เต็ม' : ''}`, value: h }
+  })
 })
-const hourItems = computed(() => [...new Set(starts.value.map((s) => slotParts(s).h))].map((h) => `${h} น.`))
-const minuteItems = computed(() => {
-  const h = currentParts.value?.h
-  return starts.value.filter((s) => slotParts(s).h === h).map((s) => `${slotParts(s).m} นาที`)
-})
+const minuteItems = computed(() =>
+  starts.value
+    .filter((s) => slotParts(s).h === currentParts.value?.h)
+    .map((s) => ({ title: `${slotParts(s).m} นาที${s.full ? ' · เต็ม' : ''}`, value: slotParts(s).m })),
+)
 const startHour = computed({
-  get: () => (currentParts.value ? `${currentParts.value.h} น.` : undefined),
-  set: (v?: string) => {
-    const h = v?.slice(0, 2)
+  get: () => currentParts.value?.h,
+  set: (h?: string) => {
     const inHour = starts.value.filter((s) => slotParts(s).h === h)
-    // คงนาทีเดิมถ้าชั่วโมงใหม่มี ไม่งั้นใช้ช่วงแรกของชั่วโมงนั้น
+    // คงนาทีเดิมถ้าชั่วโมงใหม่มี ไม่งั้นใช้ช่วงว่างแรกของชั่วโมงนั้น
     const keep = inHour.find((s) => slotParts(s).m === currentParts.value?.m)
-    startAt.value = (keep ?? inHour[0])?.starts_at ?? startAt.value
+    startAt.value = (keep ?? inHour.find((s) => !s.full) ?? inHour[0])?.starts_at ?? startAt.value
   },
 })
 const startMinute = computed({
-  get: () => (currentParts.value ? `${currentParts.value.m} นาที` : undefined),
-  set: (v?: string) => {
-    const m = v?.slice(0, 2)
+  get: () => currentParts.value?.m,
+  set: (m?: string) => {
     const hit = starts.value.find((s) => slotParts(s).h === currentParts.value?.h && slotParts(s).m === m)
     if (hit) startAt.value = hit.starts_at
   },
 })
+// ข้อความบนการ์ด: "เตียงเต็ม 5/5" หรือ "เตียงไม่พอ 3/5 (ต้องใช้ 3)"
+const shortfallText = (r: { name: string; used: number; capacity: number; need: number }) =>
+  r.used >= r.capacity
+    ? `${r.name}เต็ม ${r.used}/${r.capacity}`
+    : `${r.name}ไม่พอ ${r.used}/${r.capacity} (ต้องใช้ ${r.need})`
 let idemKey = newIdempotencyKey()
 
 const optionOf = (id: string) => catalog.value.find((c) => c.option_id === id)
@@ -339,8 +348,9 @@ async function goToTime() {
     p_branch_id: activeBranch.value.branch_id, p_option_ids: picked.value,
   })
   startsLoading.value = false
-  starts.value = err ? [] : ((data ?? []) as unknown as AvailableSlot[])
-  startAt.value = starts.value[0]?.starts_at ?? null
+  starts.value = err ? [] : ((data ?? []) as unknown as PosStartSlot[])
+  // เริ่มที่ช่วงว่างช่วงแรก (ข้ามช่วงที่เต็ม)
+  startAt.value = (starts.value.find((s) => !s.full) ?? starts.value[0])?.starts_at ?? null
 }
 
 async function submitWalkIn() {
@@ -634,8 +644,12 @@ async function submitWalkIn() {
           <p class="m-0 text-[15px] font-medium text-heading">เริ่มกี่โมง <span class="font-normal text-muted-foreground">(ตั้งเป็นเวลาปัจจุบันไว้ให้แล้ว)</span></p>
           <LoadingBar v-if="startsLoading" />
           <div v-if="starts.length" class="grid max-w-sm grid-cols-2 gap-3">
-            <SelectField v-model="startHour" :items="hourItems" label="ชั่วโมง" />
-            <SelectField v-model="startMinute" :items="minuteItems" label="นาที" />
+            <SelectField v-model="startHour" :items="hourItems" item-title="title" item-value="value" label="ชั่วโมง" content-class="max-h-60" />
+            <SelectField v-model="startMinute" :items="minuteItems" item-title="title" item-value="value" label="นาที" content-class="max-h-60" />
+          </div>
+          <div v-if="slotFull" class="grid max-w-sm gap-1 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-[15px]" role="alert">
+            <p class="m-0 font-medium text-heading">เวลา <span class="num">{{ currentSlot?.time }}</span> เต็ม เลือกเวลาอื่น</p>
+            <p v-for="r in currentSlot?.resources" :key="r.name" class="m-0 text-muted-foreground"><span class="num">{{ shortfallText(r) }}</span></p>
           </div>
           <p v-else-if="!startsLoading" class="m-0 rounded-xl border border-dashed border-input px-4 py-6 text-center text-[15px] text-muted-foreground">
             วันนี้ไม่มีเวลาว่างสำหรับบริการนี้แล้ว
@@ -652,11 +666,11 @@ async function submitWalkIn() {
             <template v-else>ยังไม่ได้เลือกบริการ</template>
           </span>
           <Button v-if="step === 2" size="lg" :disabled="!picked.length" @click="goToTime">ถัดไป <ChevronRight /></Button>
-          <Button v-else-if="step === 3" size="lg" :disabled="!startAt" @click="goToTherapist">ถัดไป <ChevronRight /></Button>
+          <Button v-else-if="step === 3" size="lg" :disabled="!startAt || slotFull" @click="goToTherapist">ถัดไป <ChevronRight /></Button>
           <Button v-else-if="checkinMode" size="lg" :disabled="!assignsReady || saving" @click="finishCheckin">
             <Check /> {{ saving ? 'กำลังเช็กอิน…' : assigns.some(starting) ? 'เช็กอิน เริ่มนวด' : 'เช็กอิน' }}
           </Button>
-          <Button v-else size="lg" :disabled="!startAt || !assignsReady || saving" @click="submitWalkIn">
+          <Button v-else size="lg" :disabled="!startAt || slotFull || !assignsReady || saving" @click="submitWalkIn">
             <Check /> {{ saving ? 'กำลังสร้างคิว…' : assigns.some(starting) ? 'ยืนยัน เริ่มนวด' : 'ยืนยัน สร้างคิว' }}
           </Button>
         </div>
