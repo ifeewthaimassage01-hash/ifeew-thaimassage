@@ -1268,6 +1268,7 @@ export type Database = {
         Args: { p_company_id: string; p_branch_id: string | null; p_employee_id: string; p_from: string; p_to: string }
         Returns: Json
       }
+      my_pay_daily: { Args: { p_from: string; p_to: string }; Returns: Json }
       staff_dashboard: { Args: { p_branch_id: string }; Returns: Json }
       shop_statement: { Args: { p_company_id: string; p_branch_id: string | null; p_from: string; p_to: string }; Returns: Json }
       pos_create_invoice: { Args: { p_order_id: string }; Returns: Json }

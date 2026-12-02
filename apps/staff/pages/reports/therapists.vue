@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // OWNER: ข้อมูลหมอ — รวมทุกอย่างเกี่ยวกับหมอไว้หน้าเดียว (รวมหน้า /attendance เดิมเข้ามา)
 //   แท็บ ภาพรวม      : หมอแต่ละคน = ค่าแรงเดือนนี้ + แถบวันที่มาทำงาน (ช่องละวัน) + งาน/ค่ามือ/ประกันมือ/ทิป · แตะเพื่อดูรายวัน
+//   แท็บ รายได้รายวัน : เลือกวันเดียว ดูค่าแรงหมอทุกคนเรียงกัน (ไม่ใช้ตัวเลือกเดือน)
 //   แท็บ ตารางเข้างาน : เวลาเช็คชื่อรายวัน (components/AttendanceGrid.vue)
 //   แท็บ ประกันมือ    : ตั้งยอดประกัน/ให้-ไม่ให้รายวัน (components/GuaranteePanel.vue)
 //   ตัวเลือกเดือน + สาขา ใช้ร่วมกันทุกแท็บ
@@ -21,13 +22,48 @@ const router = useRouter()
 const supabase = useSupabaseClient()
 const { company, branches } = useAccess()
 
-type Tab = 'overview' | 'attendance' | 'guarantee'
-const tab = ref<Tab>(['attendance', 'guarantee'].includes(String(route.query.tab)) ? (route.query.tab as Tab) : 'overview')
+type Tab = 'overview' | 'daily' | 'attendance' | 'guarantee'
+const tab = ref<Tab>(['daily', 'attendance', 'guarantee'].includes(String(route.query.tab)) ? (route.query.tab as Tab) : 'overview')
 watch(tab, (t) => router.replace({ query: t === 'overview' ? {} : { tab: t } }))
 
 const today = bangkokToday()
 const month = ref(today.slice(0, 7))
 const branchId = ref<string | null>(null)
+// แท็บรายได้รายวัน: ค่าแรงทุกคนของวันที่เลือก (therapist_work_summary ช่วง 1 วัน)
+const dayDate = ref(today)
+const dayRows = ref<TherapistSummaryRow[] | null>(null)
+const dayLoading = ref(false)
+const dayError = ref<string | null>(null)
+let daySeq = 0
+async function loadDay() {
+  if (!company.value || !dayDate.value || dayDate.value > today) {
+    dayRows.value = []
+    return
+  }
+  const s = ++daySeq
+  dayLoading.value = true
+  try {
+    const sum = await must(supabase.rpc('therapist_work_summary', {
+      p_company_id: company.value.company_id, p_branch_id: branchId.value, p_from: dayDate.value, p_to: dayDate.value,
+    }))
+    if (s !== daySeq) return
+    dayRows.value = sum as unknown as TherapistSummaryRow[]
+    dayError.value = null
+  } catch (e) {
+    if (s === daySeq) dayError.value = errorText(e, 'โหลดรายได้รายวันไม่สำเร็จ')
+  } finally {
+    if (s === daySeq) dayLoading.value = false
+  }
+}
+watch([dayDate, branchId, () => company.value?.company_id, tab], () => { if (tab.value === 'daily') loadDay() }, { immediate: true })
+const dayPeople = computed(() =>
+  (dayRows.value ?? [])
+    .map((r) => ({ ...r, pay: Number(r.fee_estimate) + Number(r.guarantee) + Number(r.adjustments) + Number(r.tips) }))
+    .filter((r) => r.pay !== 0 || Number(r.services) > 0)
+    .sort((a, b) => b.pay - a.pay),
+)
+const dayTotal = computed(() => dayPeople.value.reduce((s, r) => s + r.pay, 0))
+
 const branchItems = computed(() => [{ value: null, title: 'ทุกสาขา' }, ...branches.value.map((b) => ({ value: b.branch_id, title: b.name }))])
 
 // วันของเดือนที่เลือก (เดือนนี้ = ถึงวันนี้)
@@ -173,12 +209,13 @@ const dayLabel = (d: string) =>
     <div class="grid gap-3">
       <SegmentedControl
         v-model="tab"
-        :items="[{ value: 'overview', label: 'ภาพรวม' }, { value: 'attendance', label: 'ตารางเข้างาน' }, { value: 'guarantee', label: 'ประกันมือ' }]"
+        :items="[{ value: 'overview', label: 'ภาพรวม' }, { value: 'daily', label: 'รายได้รายวัน' }, { value: 'attendance', label: 'ตารางเข้างาน' }, { value: 'guarantee', label: 'ประกันมือ' }]"
         label="มุมมอง"
         class="w-full sm:w-auto"
       />
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <MonthSwitcher v-model="month" class="w-full sm:w-auto" />
+        <TextField v-if="tab === 'daily'" v-model="dayDate" type="date" aria-label="วันที่" :max="today" class="w-full sm:w-56" />
+        <MonthSwitcher v-else v-model="month" class="w-full sm:w-auto" />
         <SelectField v-if="branches.length > 1" v-model="branchId" :items="branchItems" aria-label="สาขา" class="w-full sm:w-56" />
       </div>
     </div>
@@ -260,6 +297,41 @@ const dayLabel = (d: string) =>
       <p class="m-0 -mt-2 px-1 text-sm text-muted-foreground">
         ค่าแรง = ค่ามือ + ประกันมือ + รายการปรับ + ทิป · ช่องสีเขียวคือวันที่มาทำงาน · หมอวิ่งไม่มีข้อมูลรายวัน
       </p>
+    </template>
+
+    <!-- ======================= รายได้รายวัน ======================= -->
+    <template v-else-if="tab === 'daily'">
+      <Alert v-if="dayError" variant="destructive"><AlertDescription>{{ dayError }}</AlertDescription></Alert>
+      <section class="rounded-xl border border-border bg-card shadow-soft" aria-labelledby="day-h">
+        <div class="grid gap-1 border-b border-border px-4 py-4 sm:px-5">
+          <h2 id="day-h" class="m-0 text-[15px] font-semibold text-muted-foreground">
+            ค่าแรงหมอ {{ dayLabel(dayDate) }}<span v-if="dayDate === today" class="ml-1.5 text-xs font-normal text-brand-accent">ประมาณการ · ยังไม่จบวัน</span>
+          </h2>
+          <p v-if="dayRows" class="num m-0 text-3xl leading-none font-semibold text-heading" aria-live="polite">{{ formatBaht(dayTotal) }}</p>
+          <Skeleton v-else class="h-8 w-32" />
+          <p v-if="dayPeople.length" class="m-0 text-sm text-muted-foreground">หมอ <span class="num">{{ dayPeople.length }}</span> คน</p>
+        </div>
+        <LoadingBar v-if="dayLoading && dayRows" />
+        <div v-if="!dayRows" class="grid gap-3 p-5"><Skeleton v-for="i in 3" :key="i" class="h-14" /></div>
+        <p v-else-if="!dayPeople.length" class="m-0 px-4 py-10 text-center text-muted-foreground">ไม่มีค่าแรงในวันนี้</p>
+        <ul v-else class="m-0 grid list-none divide-y divide-border p-0">
+          <li v-for="p in dayPeople" :key="p.employee_id ?? `walkin:${p.nickname}`" class="grid gap-1 px-4 py-3 sm:px-5">
+            <span class="flex items-baseline justify-between gap-3">
+              <span class="min-w-0 truncate text-base font-semibold text-heading">
+                {{ p.nickname }}<span v-if="p.kind === 'WALK_IN'" class="ml-1.5 text-xs font-normal text-brand-accent">หมอวิ่ง</span>
+              </span>
+              <span class="num shrink-0 text-lg font-semibold text-heading">{{ formatBaht(p.pay) }}</span>
+            </span>
+            <span class="flex flex-wrap gap-x-4 gap-y-0.5 text-[13px] text-muted-foreground">
+              <span><span class="num text-foreground">{{ Number(p.services) }}</span> งาน</span>
+              <span v-if="Number(p.fee_estimate)">ค่ามือ <span class="num text-foreground">{{ formatBaht(Number(p.fee_estimate)) }}</span></span>
+              <span v-if="Number(p.guarantee)">ประกันมือ <span class="num text-foreground">{{ formatBaht(Number(p.guarantee)) }}</span></span>
+              <span v-if="Number(p.adjustments)">ปรับ <span class="num" :class="Number(p.adjustments) < 0 ? 'text-danger-ink' : 'text-foreground'">{{ formatBaht(Number(p.adjustments)) }}</span></span>
+              <span v-if="Number(p.tips)">ทิป <span class="num text-foreground">{{ formatBaht(Number(p.tips)) }}</span></span>
+            </span>
+          </li>
+        </ul>
+      </section>
     </template>
 
     <!-- ======================= ตารางเข้างาน ======================= -->

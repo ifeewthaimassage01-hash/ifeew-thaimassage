@@ -17,6 +17,7 @@ import {
   UserCog,
   UserCheck,
   Users,
+  Wallet,
 } from '@lucide/vue'
 
 export interface StaffNavItem {
@@ -51,6 +52,7 @@ export function useStaffNav() {
         { to: '/queue', label: 'คิว', icon: ListOrdered },
         { to: '/bookings', label: 'การจอง', icon: CalendarCheck },
         { to: '/expenses', label: 'รายจ่าย', icon: ReceiptText },
+        { to: '/my-pay', label: 'รายได้ของฉัน', icon: Wallet },
       ],
     },
   ]
