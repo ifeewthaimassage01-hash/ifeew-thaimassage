@@ -11,7 +11,6 @@ import {
   newIdempotencyKey,
   formatDuration,
   formatQueueNumber,
-  reasonSchema,
   type PosBoard,
   type PosOrder,
   type PosOrderItem,
@@ -267,7 +266,8 @@ function openPast() {
 const hasMore = (r: Row) =>
   r.queue_status === 'IN_SERVICE' ||
   ['WAITING', 'CALLED', 'ACCEPTED'].includes(r.queue_status) ||
-  (r.queue_status === 'COMPLETED' && withinUndo(r.completed_at))
+  (r.queue_status === 'COMPLETED' && withinUndo(r.completed_at)) ||
+  awaitingPayment(r)
 
 function minutesLeft(r: Row): number | null {
   if (r.queue_status !== 'IN_SERVICE' || !r.started_at) return null
@@ -323,7 +323,6 @@ async function complete(r: Row) {
 // ---------------------------------------------------------------------------
 const callDialog = ref(false)
 const callRow = ref<Row | null>(null)
-const callReason = ref('')
 const offShift = ref<{ therapist: PosTherapist; text: string } | null>(null)
 // เรียกคิว: เลือกประเภทหมอ — หมอวิ่งกรอกชื่อ + ค่าน้ำมัน (บันทึกเป็นรายจ่ายของร้าน)
 const callKind = ref<'regular' | 'freelance'>('regular')
@@ -344,7 +343,6 @@ const isHandover = computed(() => callRow.value?.queue_status === 'IN_SERVICE')
 
 function openCall(r: Row) {
   callRow.value = r
-  callReason.value = ''
   offShift.value = null
   callKind.value = 'regular'
   Object.assign(freelance, { name: '', fuel: false })
@@ -392,24 +390,20 @@ async function pick(t: PosTherapist, confirmOffShift = false) {
   if (!r) return
   if (r.queue_status !== 'IN_SERVICE') return callStart({ employeeId: t.employee_id, confirmOffShift, therapist: t })
   const changing = !!r.therapist
-  if (changing && !reasonSchema.safeParse(callReason.value).success) {
-    message.value = { type: 'error', text: 'กรุณาระบุเหตุผลที่เปลี่ยนหมอ' }
-    return
-  }
   busy.value = r.queue_id
   try {
     const { error: err } = r.queue_status === 'IN_SERVICE'
       ? await supabase.rpc('queue_handover', {
           p_queue_id: r.queue_id,
           p_employee_id: t.employee_id,
-          p_reason: callReason.value.trim(),
+          p_reason: 'เปลี่ยนหมอ',
           p_confirm_off_shift: confirmOffShift,
         })
       : await supabase.rpc('queue_call', {
           p_queue_id: r.queue_id,
           p_employee_id: t.employee_id,
           p_confirm_off_shift: confirmOffShift,
-          p_reason: changing ? callReason.value.trim() : null,
+          p_reason: changing ? 'เปลี่ยนหมอ' : null,
         })
     if (err) {
       if ((err as { hint?: string }).hint === 'OFF_SHIFT') {
@@ -433,49 +427,37 @@ async function pick(t: PosTherapist, confirmOffShift = false) {
 // ---------------------------------------------------------------------------
 const cancelDialog = ref(false)
 const cancelRow = ref<Row | null>(null)
-const cancelReason = ref('')
 
 function openCancel(r: Row) {
   cancelRow.value = r
-  cancelReason.value = ''
   cancelDialog.value = true
 }
 
 async function submitCancel() {
   const r = cancelRow.value
-  const reason = reasonSchema.safeParse(cancelReason.value)
-  if (!r || !reason.success) {
-    message.value = { type: 'error', text: 'กรุณาระบุเหตุผล' }
-    return
-  }
-  await act(r, () => supabase.rpc('queue_cancel', { p_queue_id: r.queue_id, p_reason: reason.data }),
+  if (!r) return
+  await act(r, () => supabase.rpc('queue_cancel', { p_queue_id: r.queue_id, p_reason: 'ยกเลิกคิว' }),
     `ยกเลิกคิว ${formatQueueNumber(r.queue_number)} แล้ว`)
   cancelDialog.value = false
 }
 
 // ---------------------------------------------------------------------------
-// ย้อนเริ่ม / ย้อนจบ (ภายใน 15 นาที ต้องมีเหตุผล)
+// ย้อนเริ่ม / ย้อนจบ (ภายใน 15 นาที)
 // ---------------------------------------------------------------------------
 const undoDialog = ref(false)
 const undoRow = ref<Row | null>(null)
-const undoReason = ref('')
 const undoKind = computed(() => (undoRow.value?.queue_status === 'COMPLETED' ? 'complete' : 'start'))
 
 function openUndo(r: Row) {
   undoRow.value = r
-  undoReason.value = ''
   undoDialog.value = true
 }
 
 async function submitUndo() {
   const r = undoRow.value
-  const reason = reasonSchema.safeParse(undoReason.value)
-  if (!r || !reason.success) {
-    message.value = { type: 'error', text: 'กรุณาระบุเหตุผล' }
-    return
-  }
+  if (!r) return
   const fn = undoKind.value === 'complete' ? 'queue_undo_complete' : 'queue_undo_start'
-  await act(r, () => supabase.rpc(fn, { p_queue_id: r.queue_id, p_reason: reason.data }),
+  await act(r, () => supabase.rpc(fn, { p_queue_id: r.queue_id, p_reason: 'ย้อนคิว' }),
     'ย้อนคิว ' + formatQueueNumber(r.queue_number) + ' แล้ว')
   undoDialog.value = false
 }
@@ -782,7 +764,7 @@ async function submitClock(pin: string) {
                   <Users /> รวมกับกลุ่มอื่น
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  v-if="['WAITING', 'CALLED', 'ACCEPTED'].includes(r.queue_status)"
+                  v-if="['WAITING', 'CALLED', 'ACCEPTED', 'IN_SERVICE'].includes(r.queue_status) || awaitingPayment(r)"
                   class="text-danger-ink focus:bg-danger-soft focus:text-danger-ink"
                   @select="openCancel(r)"
                 >ยกเลิกคิว</DropdownMenuItem>
@@ -931,9 +913,8 @@ async function submitClock(pin: string) {
           </DialogDescription>
         </DialogHeader>
         <div v-if="callRow" class="-mx-6 grid content-start gap-3 overflow-y-auto px-6">
-          <TextareaField v-if="isHandover" v-model="callReason" label="เหตุผลที่เปลี่ยนหมอ" hint="บังคับ" rows="2" />
           <SegmentedControl
-            v-else
+            v-if="!isHandover"
             v-model="callKind"
             :items="[{ value: 'regular', label: 'หมอประจำ' }, { value: 'freelance', label: 'หมอวิ่ง' }]"
             label="ประเภทหมอ"
@@ -996,7 +977,6 @@ async function submitClock(pin: string) {
           </DialogDescription>
         </DialogHeader>
         <form class="grid gap-4" @submit.prevent="submitUndo">
-          <TextareaField v-model="undoReason" label="เหตุผล" hint="บังคับ" rows="2" />
           <DialogFooter class="gap-2">
             <Button type="button" variant="outline" @click="undoDialog = false">ปิด</Button>
             <Button type="submit" :disabled="!undoRow || busy === undoRow.queue_id">ยืนยันย้อน</Button>
@@ -1098,10 +1078,11 @@ async function submitClock(pin: string) {
       <DialogContent class="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>ยกเลิกคิว <span class="num">{{ cancelRow ? formatQueueNumber(cancelRow.queue_number) : '' }}</span></DialogTitle>
-          <DialogDescription>{{ cancelRow?.service_name }}</DialogDescription>
+          <DialogDescription>
+            {{ cancelRow?.service_name }}<template v-if="cancelRow?.queue_status === 'COMPLETED' || cancelRow?.queue_status === 'IN_SERVICE'"> · {{ cancelRow.queue_status === 'IN_SERVICE' ? 'กำลังนวด' : 'นวดเสร็จแล้ว' }}: ยกเลิกแล้วจะไม่เก็บเงินรายการนี้ และหมอไม่ได้ค่ามือ ย้อนกลับไม่ได้</template>
+          </DialogDescription>
         </DialogHeader>
         <form class="grid gap-4" @submit.prevent="submitCancel">
-          <TextareaField v-model="cancelReason" label="เหตุผล" hint="บังคับ" rows="2" />
           <DialogFooter class="gap-2">
             <Button type="button" variant="outline" @click="cancelDialog = false">ปิด</Button>
             <Button type="submit" variant="destructive" :disabled="!cancelRow || busy === cancelRow.queue_id">ยืนยันยกเลิก</Button>

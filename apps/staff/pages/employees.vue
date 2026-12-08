@@ -8,12 +8,11 @@ import {
   employeeStatusLabels,
   nicknameSchema,
   pinSchema,
-  reasonSchema,
   type Tables,
 } from '@ifeew/shared'
 
 
-const { confirm, prompt } = useDialog()
+const { confirm } = useDialog()
 definePageMeta({ ownerOnly: true })
 
 type Employee = Tables<'employees'>
@@ -214,6 +213,14 @@ async function submitEdit() {
 const pinDialog = ref(false)
 const pinTarget = ref<Employee | null>(null)
 const newPin = ref('')
+const pinAfterReactivate = ref(false)
+
+function openPin(e: Employee, reactivated = false) {
+  pinTarget.value = e
+  newPin.value = ''
+  pinAfterReactivate.value = reactivated
+  pinDialog.value = true
+}
 
 async function submitPin() {
   const e = pinTarget.value
@@ -240,22 +247,21 @@ async function submitPin() {
 // ---------------------------------------------------------------------------
 const transferDialog = ref(false)
 const transferTarget = ref<Employee | null>(null)
-const transferForm = reactive({ to_branch_id: '', immediate: true, date: '', time: '08:00', reason: '' })
+const transferForm = reactive({ to_branch_id: '', immediate: true, date: '', time: '08:00' })
 
 function openTransfer(e: Employee) {
   transferTarget.value = e
   Object.assign(transferForm, {
     to_branch_id: branches.value.find((b) => b.branch_id !== currentBranch(e))?.branch_id ?? '',
-    immediate: true, date: bangkokToday(), time: '08:00', reason: '',
+    immediate: true, date: bangkokToday(), time: '08:00',
   })
   transferDialog.value = true
 }
 
 async function submitTransfer() {
   const e = transferTarget.value
-  const reason = reasonSchema.safeParse(transferForm.reason)
-  if (!e || !transferForm.to_branch_id || !reason.success) {
-    fail(null, 'กรุณาเลือกสาขาปลายทางและระบุเหตุผล')
+  if (!e || !transferForm.to_branch_id) {
+    fail(null, 'กรุณาเลือกสาขาปลายทาง')
     return
   }
   const effective = transferForm.immediate
@@ -269,7 +275,7 @@ async function submitTransfer() {
           p_employee_id: e.id,
           p_to_branch_id: transferForm.to_branch_id,
           p_effective_from: effective,
-          p_reason: reason.data,
+          p_reason: 'ย้ายสาขา',
         }),
       ),
     )
@@ -302,10 +308,9 @@ async function openHistory(e: Employee) {
 }
 
 async function cancelTransfer(t: Transfer) {
-  const reason = await prompt({ title: 'ยกเลิกการย้ายสาขา', label: 'เหตุผล', minLength: 3, confirmText: 'ยกเลิกการย้าย', cancelText: 'ปิด', destructive: true })
-  if (reason === null) return
+  if (!(await confirm({ title: 'ยกเลิกการย้ายสาขา?', confirmText: 'ยกเลิกการย้าย', cancelText: 'ปิด', destructive: true }))) return
   try {
-    await run(() => must(supabase.rpc('cancel_employee_transfer', { p_transfer_id: t.id, p_reason: reason.trim() })))
+    await run(() => must(supabase.rpc('cancel_employee_transfer', { p_transfer_id: t.id, p_reason: 'ยกเลิกการย้ายสาขา' })))
     ok('ยกเลิกการย้ายแล้ว')
     await load()
     if (historyTarget.value) await openHistory(historyTarget.value)
@@ -319,7 +324,7 @@ async function cancelTransfer(t: Transfer) {
 // ---------------------------------------------------------------------------
 const statusDialog = ref(false)
 const statusTarget = ref<Employee | null>(null)
-const statusForm = reactive<{ status: Status; reason: string }>({ status: 'INACTIVE', reason: '' })
+const statusForm = reactive<{ status: Status }>({ status: 'INACTIVE' })
 
 const statusOptions = computed(() => {
   const s = statusTarget.value?.status
@@ -330,22 +335,17 @@ const statusOptions = computed(() => {
 function openStatus(e: Employee) {
   statusTarget.value = e
   statusForm.status = e.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE'
-  statusForm.reason = ''
   statusDialog.value = true
 }
 
 async function submitStatus() {
   const e = statusTarget.value
-  const reason = reasonSchema.safeParse(statusForm.reason)
-  if (!e || !reason.success) {
-    fail(null, 'กรุณาระบุเหตุผล')
-    return
-  }
+  if (!e) return
   if (statusForm.status === 'RESIGNED' && !(await confirm({ title: `บันทึกการลาออกของ ${e.nickname}?`, description: 'เปลี่ยนกลับไม่ได้', confirmText: 'บันทึกลาออก', destructive: true }))) return
   saving.value = true
   try {
     const res = await run(() =>
-      call<{ auth_synced: boolean }>('staff-set-status', { employee_id: e.id, status: statusForm.status, reason: reason.data }),
+      call<{ auth_synced: boolean }>('staff-set-status', { employee_id: e.id, status: statusForm.status, reason: 'เปลี่ยนสถานะพนักงาน' }),
     )
     statusDialog.value = false
     ok(
@@ -353,7 +353,11 @@ async function submitStatus() {
         ? `เปลี่ยนสถานะ ${e.nickname} เป็น "${employeeStatusLabels[statusForm.status]}" แล้ว`
         : 'เปลี่ยนสถานะแล้ว แต่ซิงก์บัญชี Auth ไม่สำเร็จ (สิทธิ์ใน DB ถูกปิดแล้ว) กรุณาแจ้งผู้ดูแลระบบ',
     )
-    if (statusForm.status === 'ACTIVE') message.value!.text += ' — อย่าลืมตั้ง PIN ใหม่'
+    // ตอนระงับ PIN ถูกลบไปแล้ว — เปิดใช้ใหม่ให้ตั้ง PIN ต่อทันที ไม่งั้นชื่อไม่ขึ้นหน้า login
+    if (statusForm.status === 'ACTIVE') {
+      message.value!.text += ' — อย่าลืมตั้ง PIN ใหม่'
+      openPin(e, true)
+    }
     await load()
   } catch (err) {
     fail(err, 'เปลี่ยนสถานะไม่สำเร็จ')
@@ -409,7 +413,7 @@ onMounted(load)
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" class="w-52">
               <DropdownMenuItem @select="openEdit(item)"><Pencil /> แก้ไขข้อมูล/รูป</DropdownMenuItem>
-              <DropdownMenuItem v-if="item.status === 'ACTIVE'" @select="pinTarget = item; newPin = ''; pinDialog = true"><KeyRound /> ตั้ง PIN ใหม่</DropdownMenuItem>
+              <DropdownMenuItem v-if="item.status === 'ACTIVE'" @select="openPin(item)"><KeyRound /> ตั้ง PIN ใหม่</DropdownMenuItem>
               <DropdownMenuItem v-if="item.status !== 'RESIGNED'" @select="openTransfer(item)"><ArrowLeftRight /> ย้ายสาขา</DropdownMenuItem>
               <DropdownMenuItem @select="openHistory(item)"><History /> ประวัติย้ายสาขา</DropdownMenuItem>
               <DropdownMenuSeparator />
@@ -487,7 +491,9 @@ onMounted(load)
       <DialogContent class="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>ตั้ง PIN ใหม่ให้ {{ pinTarget?.nickname }}</DialogTitle>
-          <DialogDescription>ตัวเลข 6 หลัก แจ้งพนักงานด้วยตัวเอง</DialogDescription>
+          <DialogDescription>
+            <template v-if="pinAfterReactivate">PIN เดิมถูกลบตอนระงับ ต้องตั้งใหม่ก่อนพนักงานจึง login ได้ · </template>ตัวเลข 6 หลัก แจ้งพนักงานด้วยตัวเอง
+          </DialogDescription>
         </DialogHeader>
         <form class="grid gap-4" @submit.prevent="submitPin">
           <TextField v-model="newPin" numeric="digits" label="PIN 6 หลัก" inputmode="numeric" maxlength="6" type="password" autocomplete="new-password" />
@@ -513,7 +519,7 @@ onMounted(load)
             <TextField v-model="transferForm.date" type="date" label="วันที่มีผล" />
             <TimeField v-model="transferForm.time" label="เวลา" />
           </div>
-          <TextareaField v-model="transferForm.reason" label="เหตุผล" hint="บังคับ · ถ้ายังมีกะที่สาขาเดิมหลังวันมีผล ระบบจะไม่ให้ย้าย" rows="2" />
+          <p class="m-0 text-[13px] text-muted-foreground">ถ้ายังมีกะที่สาขาเดิมหลังวันมีผล ระบบจะไม่ให้ย้าย</p>
           <DialogFooter class="gap-2">
             <Button type="button" variant="outline" @click="transferDialog = false">ยกเลิก</Button>
             <Button type="submit" :disabled="saving">บันทึกการย้าย</Button>
@@ -568,7 +574,6 @@ onMounted(load)
           <Alert v-else-if="statusForm.status === 'INACTIVE'" variant="info">
             <AlertDescription>ระงับ: เข้าสู่ระบบไม่ได้และลบ PIN แต่คงสาขาไว้ เปิดใช้ใหม่ได้ภายหลัง</AlertDescription>
           </Alert>
-          <TextareaField v-model="statusForm.reason" label="เหตุผล" hint="บังคับ" rows="2" />
           <DialogFooter class="gap-2">
             <Button type="button" variant="outline" @click="statusDialog = false">ยกเลิก</Button>
             <Button type="submit" :variant="statusForm.status === 'RESIGNED' ? 'destructive' : 'default'" :disabled="saving">ยืนยัน</Button>

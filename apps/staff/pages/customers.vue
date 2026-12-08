@@ -9,7 +9,6 @@ import {
   formatBaht,
   formatDuration,
   personNameSchema,
-  reasonSchema,
   thaiPhoneSchema,
   type BookingStatus,
   type CustomerDetail,
@@ -139,7 +138,6 @@ async function saveCustomer() {
 const mergeDialog = ref(false)
 const mergeSource = ref<SearchRow | null>(null)
 const mergeTarget = ref<string | null>(null)
-const mergeReason = ref('')
 const mergeTargets = computed(() =>
   (results.value ?? [])
     .filter((r) => r.customer_id !== mergeSource.value?.customer_id)
@@ -149,21 +147,19 @@ const mergeTargets = computed(() =>
 function openMerge(row: SearchRow) {
   mergeSource.value = row
   mergeTarget.value = mergeTargets.value[0]?.value ?? null
-  mergeReason.value = ''
   mergeDialog.value = true
 }
 
 async function submitMerge() {
-  const reason = reasonSchema.safeParse(mergeReason.value)
-  if (!mergeSource.value || !mergeTarget.value || !reason.success) {
-    fail(null, 'กรุณาเลือกลูกค้าปลายทางและระบุเหตุผล')
+  if (!mergeSource.value || !mergeTarget.value) {
+    fail(null, 'กรุณาเลือกลูกค้าปลายทาง')
     return
   }
   saving.value = true
   try {
     await must(
       supabase.rpc('merge_customers', {
-        p_source_id: mergeSource.value.customer_id, p_target_id: mergeTarget.value, p_reason: reason.data,
+        p_source_id: mergeSource.value.customer_id, p_target_id: mergeTarget.value, p_reason: 'จับคู่ลูกค้าคนเดียวกัน',
       }),
     )
     mergeDialog.value = false
@@ -363,7 +359,6 @@ async function submitCreate() {
         </DialogHeader>
         <form class="grid gap-4" @submit.prevent="submitMerge">
           <SelectField v-model="mergeTarget" :items="mergeTargets" label="รวมเข้ากับ" placeholder="เลือกลูกค้า" />
-          <TextareaField v-model="mergeReason" label="เหตุผล" hint="บังคับ" rows="2" />
           <DialogFooter class="gap-2">
             <Button type="button" variant="outline" @click="mergeDialog = false">ยกเลิก</Button>
             <Button type="submit" :disabled="saving">ยืนยันจับคู่</Button>

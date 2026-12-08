@@ -11,7 +11,6 @@ import {
   formatBaht,
   formatDuration,
   newIdempotencyKey,
-  reasonSchema,
   thaiPhoneSchema,
   type AvailableSlot,
   type Database,
@@ -165,25 +164,20 @@ async function review(approve: boolean) {
 // ---------------------------------------------------------------------------
 const cancelDialog = ref(false)
 const cancelRow = ref<StaffBookingRow | null>(null)
-const cancelForm = reactive({ reason: '', forceRefund: false })
+const cancelForm = reactive({ forceRefund: false })
 
 function openCancel(r: StaffBookingRow) {
   cancelRow.value = r
-  cancelForm.reason = ''
   cancelForm.forceRefund = false
   cancelDialog.value = true
 }
 
 async function submitCancel() {
-  const reason = reasonSchema.safeParse(cancelForm.reason)
-  if (!cancelRow.value || !reason.success) {
-    fail(null, 'กรุณาระบุเหตุผล')
-    return
-  }
+  if (!cancelRow.value) return
   saving.value = true
   try {
     await run(() => must(supabase.rpc('staff_cancel_booking', {
-      p_booking_id: cancelRow.value!.booking_id, p_reason: reason.data, p_force_refund: cancelForm.forceRefund,
+      p_booking_id: cancelRow.value!.booking_id, p_reason: 'ร้านยกเลิกการจอง', p_force_refund: cancelForm.forceRefund,
     })))
     cancelDialog.value = false
     ok('ยกเลิกการจองแล้ว')
@@ -467,7 +461,6 @@ async function submitCreate() {
           <DialogDescription>{{ cancelRow?.deposit_status === 'PAID' ? 'ยกเลิกก่อนนัดตามนโยบาย = คืนมัดจำ, ช้ากว่านั้น = ริบมัดจำ' : 'ลูกค้าจะเห็นสถานะยกเลิกในลิงก์ติดตาม' }}</DialogDescription>
         </DialogHeader>
         <form class="grid gap-4" @submit.prevent="submitCancel">
-          <TextareaField v-model="cancelForm.reason" label="เหตุผล" hint="บังคับ" rows="2" />
           <CheckboxField v-if="isOwner && cancelRow?.deposit_status === 'PAID'" v-model="cancelForm.forceRefund"
             label="คืนมัดจำแม้ยกเลิกช้า (เช่น ร้านปิดฉุกเฉิน) ต้องยืนยันตัวตน" />
           <DialogFooter class="gap-2">

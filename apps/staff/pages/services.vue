@@ -12,7 +12,7 @@ import {
 } from '@ifeew/shared'
 
 
-const { prompt } = useDialog()
+const { confirm } = useDialog()
 definePageMeta({ ownerOnly: true })
 
 type Category = Tables<'service_categories'>
@@ -215,10 +215,9 @@ async function save() {
 
 async function cancelScheduled(o: PricingOption) {
   if (!o.scheduled) return
-  const reason = await prompt({ title: 'ยกเลิกราคาที่ตั้งล่วงหน้า', label: 'เหตุผล', minLength: 3, confirmText: 'ยกเลิกราคา', cancelText: 'ปิด', destructive: true })
-  if (reason === null) return
+  if (!(await confirm({ title: 'ยกเลิกราคาที่ตั้งล่วงหน้า?', confirmText: 'ยกเลิกราคา', cancelText: 'ปิด', destructive: true }))) return
   try {
-    await run(() => must(supabase.rpc('cancel_scheduled_price', { p_price_history_id: o.scheduled!.id, p_reason: reason.trim() })))
+    await run(() => must(supabase.rpc('cancel_scheduled_price', { p_price_history_id: o.scheduled!.id, p_reason: 'ยกเลิกราคาที่ตั้งล่วงหน้า' })))
     ok('ยกเลิกราคาล่วงหน้าแล้ว')
     await loadPricing()
   } catch (e) {
