@@ -111,19 +111,30 @@ function choose(s: DeviceStaff) {
 
 // เข้าใช้งาน = ลงเวลาเข้างานของวันนั้น (ครั้งแรกของวัน) — ลงไปแล้ว/ไม่ใช่พนักงานสาขาก็ข้ามไป ไม่ขวางการ login
 // คืนข้อมูลการเข้างานเมื่อเป็นการเข้าใช้ครั้งแรกของวัน (ลงเวลาสำเร็จ) · ลงไปแล้ว/ไม่ใช่พนักงานสาขา = null
-async function clockInToday(branchId: string): Promise<{ nickname: string; clock_in_at: string } | null> {
+// ล้มเหลวจากเหตุอื่น = 'failed' ต้องแจ้งผู้ใช้ เพราะไม่มีการเช็คชื่อ = ไม่ได้ประกันมือ
+type ClockIn = { nickname: string; clock_in_at: string } | 'failed' | null
+async function clockInToday(branchId: string): Promise<ClockIn> {
   const { data, error } = await supabase.rpc('attendance_clock', { p_branch_id: branchId, p_action: 'CLOCK_IN' })
   if (error) {
-    if (error.code !== '23514' && error.code !== '42501') console.warn('clock-in', error.message)
-    return null
+    if (error.code === '23514' || error.code === '42501') return null
+    console.warn('clock-in', error.message)
+    return 'failed'
   }
   return data as unknown as { nickname: string; clock_in_at: string }
 }
 
 // แจ้งหลังเปลี่ยนหน้า (ตัวแสดงข้อความอยู่ใน layout หลัก ไม่ใช่หน้า login)
-function notifyCheckedIn(att: { nickname: string; clock_in_at: string } | null) {
+function notifyClockIn(att: ClockIn, branchId: string) {
   if (!att) return
   setTimeout(() => {
+    if (att === 'failed') {
+      toast.error('เช็คชื่อเข้างานไม่สำเร็จ', {
+        description: 'ยังไม่ได้บันทึกการเข้างานวันนี้ กดลองอีกครั้ง',
+        duration: Number.POSITIVE_INFINITY,
+        action: { label: 'ลองอีกครั้ง', onClick: async () => notifyClockIn(await clockInToday(branchId), branchId) },
+      })
+      return
+    }
     toast.success('เช็คชื่อเข้างานสำเร็จ', {
       description: `${att.nickname} · เข้างานเวลา ${bangkokTime(att.clock_in_at)} น.`,
       duration: 6000,
@@ -192,7 +203,7 @@ async function submitPin(pin: string) {
     markLogin()
     const attendance = await clockInToday(res.branch_id)
     await navigateTo('/')
-    notifyCheckedIn(attendance)
+    notifyClockIn(attendance, res.branch_id)
   } catch (e) {
     const err = errorMessage(e)
     pinError.value =

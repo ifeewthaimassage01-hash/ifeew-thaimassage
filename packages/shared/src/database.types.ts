@@ -1252,6 +1252,43 @@ export type Database = {
       line_owner_summary_send_now: { Args: { p_company_id: string }; Returns: undefined }
       line_owner_unlink: { Args: { p_company_id: string }; Returns: undefined }
       pos_invoice_therapists: { Args: { p_invoice_id: string }; Returns: Json }
+      owner_queue_service_options: {
+        Args: { p_queue_id: string }
+        Returns: Json
+      }
+      owner_edit_queue_service: {
+        Args: {
+          p_queue_id: string
+          p_option_id: string
+          p_money_confirmed: boolean
+          p_reason: string
+        }
+        Returns: undefined
+      }
+      owner_queue_edit_context: {
+        Args: { p_queue_id: string }
+        Returns: Json
+      }
+      owner_edit_queue_therapist: {
+        Args: {
+          p_queue_id: string
+          p_employee_id: string | null
+          p_freelance_name: string | null
+          p_with_fuel: boolean
+          p_move_tip: boolean
+          p_reason: string
+        }
+        Returns: Json
+      }
+      owner_edit_payment_method: {
+        Args: {
+          p_payment_id: string
+          p_method: string
+          p_slip_check_id: string | null
+          p_reason: string
+        }
+        Returns: undefined
+      }
       pos_record_payment_tips: {
         Args: {
           p_invoice_id: string

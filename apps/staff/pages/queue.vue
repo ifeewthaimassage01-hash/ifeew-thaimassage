@@ -2,7 +2,7 @@
 // คิววันนี้ของสาขา (Realtime): เรียกคิว/เลือกหมอ, หมอรับคิว, เริ่ม-จบบริการ, ยกเลิก
 // มือถือ: แท็บ รอเรียก / กำลังให้บริการ / เสร็จ-ยกเลิก · จอใหญ่แสดงครบทุกคอลัมน์
 // Phase 6: เปลี่ยนหมอระหว่างบริการ, ต่อเวลา, ย้อนเริ่ม/จบ (15 นาที), หมอกดคิวด้วย PIN โดยไม่ต้อง logout หน้าร้าน
-import { Banknote, CircleCheck, Clock, EllipsisVertical, HandHeart, Hourglass, KeyRound, Users } from '@lucide/vue'
+import { Banknote, CircleCheck, Clock, EllipsisVertical, HandHeart, History, Hourglass, KeyRound, Pencil, Users } from '@lucide/vue'
 import {
   QUEUE_OVERDUE_MINUTES,
   QUEUE_UNDO_MINUTES,
@@ -12,6 +12,7 @@ import {
   formatDuration,
   formatQueueNumber,
   reasonSchema,
+  type PosBoard,
   type PosOrder,
   type PosOrderItem,
   type PosTherapist,
@@ -27,7 +28,7 @@ type CatalogRow = Database['public']['Views']['v_public_branch_services']['Row']
 type Row = PosOrderItem & { order: PosOrder }
 
 const supabase = useSupabaseClient()
-const { activeBranch, company } = useAccess()
+const { activeBranch, company, isOwner } = useAccess()
 const { board, loading, error, load } = usePosBoard()
 
 // มือถือ: 2 แท็บ — "คิวตอนนี้" (รอเรียก + กำลังให้บริการ) / "เสร็จ / ยกเลิก" · จอใหญ่แสดงครบ 3 คอลัมน์
@@ -50,8 +51,8 @@ function groupLabel(o: PosOrder) {
 }
 const mergeTargets = (r: Row) =>
   (board.value?.orders ?? []).filter((o) => o.order_id !== r.order.order_id && o.status === 'OPEN' && activeItems(o).length)
-// ย้ายได้: ออเดอร์ยังเปิด ไม่ได้มาจากการจอง และมีกลุ่มอื่นให้ไปรวม
-const canMerge = (r: Row) => r.order.status === 'OPEN' && !r.order.booking_id && mergeTargets(r).length > 0
+// ย้ายได้: ออเดอร์ของวันนี้ที่ยังเปิด ไม่ได้มาจากการจอง และมีกลุ่มอื่นให้ไปรวม
+const canMerge = (r: Row) => r.order.status === 'OPEN' && !r.order.booking_id && !isCarried(r) && mergeTargets(r).length > 0
 const mergeDialog = ref(false)
 const mergeRow = ref<Row | null>(null)
 function openMerge(r: Row) {
@@ -98,8 +99,40 @@ const fail = (e: unknown) => (message.value = { type: 'error', text: errorText(e
 const now = ref(Date.now())
 useLiveInterval(() => (now.value = Date.now()), 30_000)
 
+// คิวค้างจากวันก่อน: กระดาน (pos_board) มีเฉพาะวันนี้ แต่คิวที่ไม่ได้กดจบ/ยกเลิกยังทำให้หมอ "ติดคิว"
+//   ดึงออเดอร์ของวันเหล่านั้นมาแสดงด้วย จะได้กดจบหรือยกเลิกได้
+const OPEN_QUEUE: QueueStatus[] = ['WAITING', 'CALLED', 'ACCEPTED', 'IN_SERVICE']
+const carried = ref<PosOrder[]>([])
+const carriedError = ref<string | null>(null)
+async function loadCarried() {
+  const branchId = activeBranch.value?.branch_id
+  const today = board.value?.business_date
+  if (!branchId || !today) {
+    carried.value = []
+    return
+  }
+  try {
+    const stale = await must(
+      supabase.from('queue_items').select('queue_date').eq('branch_id', branchId).in('status', OPEN_QUEUE).lt('queue_date', today),
+    )
+    const dates = [...new Set((stale ?? []).map((s) => s.queue_date))].sort()
+    const boards = await Promise.all(dates.map((d) => must(supabase.rpc('pos_board', { p_branch_id: branchId, p_date: d }))))
+    if (activeBranch.value?.branch_id !== branchId) return
+    carried.value = boards.flatMap((b) =>
+      (b as unknown as PosBoard).orders.filter((o) => o.items.some((i) => OPEN_QUEUE.includes(i.queue_status))),
+    )
+    carriedError.value = null
+  } catch (e) {
+    carriedError.value = errorText(e, 'โหลดคิวค้างจากวันก่อนไม่สำเร็จ')
+  }
+}
+watch(board, loadCarried, { immediate: true })
+const isCarried = (r: Row) => !!board.value && r.order.business_date < board.value.business_date
+const shortThaiDate = (d: string) =>
+  new Date(`${d}T12:00:00+07:00`).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', timeZone: 'Asia/Bangkok' })
+
 const rows = computed<Row[]>(() =>
-  (board.value?.orders ?? []).flatMap((o) => o.items.map((i) => ({ ...i, order: o }))),
+  [...carried.value, ...(board.value?.orders ?? [])].flatMap((o) => o.items.map((i) => ({ ...i, order: o }))),
 )
 // คิวที่เพิ่งสร้างจากหน้าร้าน (?new=id,id) — แสดงเลขคิวให้แจ้งลูกค้า และไฮไลต์การ์ด
 const route = useRoute()
@@ -149,6 +182,86 @@ const byColumn = (key: ColumnKey) =>
   rows.value
     .filter((r) => (key === 'active' ? columnOf(r) !== 'done' : columnOf(r) === key))
     .sort((a, b) => (key === 'done' ? b.queue_number - a.queue_number : a.queue_number - b.queue_number))
+
+// ---------------------------------------------------------------------------
+// รายละเอียดคิว (แตะการ์ด) — อ่านอย่างเดียว · เก็บแค่ id เพื่อให้ข้อมูลตามกระดานล่าสุด
+// ---------------------------------------------------------------------------
+const detailId = ref<string | null>(null)
+const detail = computed(() => rows.value.find((r) => r.queue_id === detailId.value) ?? null)
+const statusLabel: Record<QueueStatus, string> = {
+  WAITING: 'รอเรียก', CALLED: 'เรียกแล้ว', ACCEPTED: 'หมอรับแล้ว', IN_SERVICE: 'กำลังนวด', COMPLETED: 'นวดเสร็จ', CANCELLED: 'ยกเลิก',
+}
+// บิลของออเดอร์ที่ยังใช้อยู่ (ไม่นับร่างและบิลที่ถูกยกเลิก)
+const detailInvoice = computed(() =>
+  (finance.value?.invoices ?? []).find((i) => i.service_order_id === detail.value?.order.order_id && !['DRAFT', 'VOID'].includes(i.status)),
+)
+const detailFields = computed(() => {
+  const r = detail.value
+  if (!r) return []
+  const time = (iso: string | null) => (iso ? `${bangkokTime(iso)} น.` : null)
+  const therapist = r.therapist ? `${r.therapist.nickname}${r.therapist.is_freelance ? ' (หมอวิ่ง)' : ''}` : 'ยังไม่มีหมอ'
+  const fuel = Number(r.therapist?.fuel_amount ?? 0)
+  const group = activeItems(r.order)
+  return [
+    ['สถานะ', awaitingPayment(r) ? `${statusLabel[r.queue_status]} · รอชำระเงิน` : statusLabel[r.queue_status]],
+    ['วันที่', shortThaiDate(r.order.business_date)],
+    ['บริการ', `${r.service_name} ${formatDuration(r.duration_minutes)}`],
+    ['ราคา', formatBaht(Number(r.unit_price))],
+    ['หมอ', therapist],
+    ['ค่าน้ำมันหมอวิ่ง', fuel > 0 ? formatBaht(fuel) : null],
+    ['ลูกค้า', [r.order.customer_name ?? 'ลูกค้าทั่วไป', r.order.phone_masked].filter(Boolean).join(' · ')],
+    ['มาด้วยกัน', group.length > 1 ? `${group.length} คน (${groupLabel(r.order)})` : null],
+    ['ช่องทาง', r.order.booking_code ? `จองล่วงหน้า ${r.order.booking_code}` : 'หน้าร้าน'],
+    ['เปิดคิว', time(r.order.created_at)],
+    ['นัดเวลา', `${bangkokTime(r.planned_starts_at)}–${bangkokTime(r.planned_ends_at)} น.`],
+    ['เริ่มนวด', time(r.started_at)],
+    ['นวดเสร็จ', time(r.completed_at)],
+    ['หมายเหตุ', r.order.note],
+    ['เหตุผลที่ยกเลิก', r.queue_status === 'CANCELLED' ? r.cancel_reason : null],
+  ].filter((f): f is [string, string] => !!f[1])
+})
+
+// ---------------------------------------------------------------------------
+// เจ้าของร้านแก้คิวที่นวดเสร็จแล้ว (QueueEditDialog) · คิววันก่อนเลือกจากหน้าต่าง "แก้คิววันก่อน"
+// ---------------------------------------------------------------------------
+const editTarget = ref<{ id: string; title: string } | null>(null)
+function openEdit(queueId: string, queueNumber: number) {
+  detailId.value = null
+  pastDialog.value = false
+  editTarget.value = { id: queueId, title: `คิว ${formatQueueNumber(queueNumber)}` }
+}
+function onEdited() {
+  load()
+  loadFinance()
+}
+const pastDialog = ref(false)
+const pastDate = ref('')
+const pastRows = ref<Row[]>([])
+const pastError = ref<string | null>(null)
+const pastLoading = ref(false)
+watch(pastDate, async (date) => {
+  pastRows.value = []
+  pastError.value = null
+  const branchId = activeBranch.value?.branch_id
+  if (!date || !branchId) return
+  pastLoading.value = true
+  try {
+    const b = (await must(supabase.rpc('pos_board', { p_branch_id: branchId, p_date: date }))) as unknown as PosBoard
+    if (pastDate.value !== date) return
+    pastRows.value = b.orders
+      .flatMap((o) => o.items.map((i) => ({ ...i, order: o })))
+      .filter((r) => r.queue_status === 'COMPLETED')
+      .sort((a, c) => a.queue_number - c.queue_number)
+  } catch (e) {
+    pastError.value = errorText(e, 'โหลดคิวไม่สำเร็จ')
+  } finally {
+    if (pastDate.value === date) pastLoading.value = false
+  }
+})
+function openPast() {
+  pastDate.value = ''
+  pastDialog.value = true
+}
 
 // มีเมนูรอง (⋯) ไหม — ซ่อนปุ่มเมื่อไม่มีอะไรให้ทำ
 const hasMore = (r: Row) =>
@@ -488,11 +601,14 @@ async function submitClock(pin: string) {
     <PageHeader title="คิววันนี้" description="กด “เริ่มนวด” เพื่อเลือกหมอ · นวดจบแล้วกด “นวดเสร็จแล้ว” แล้วรับเงิน · ยังไม่จ่ายจะค้างไว้ที่ “รอชำระเงิน”">
       <template #actions>
         <Button v-if="device.token.value" variant="outline" @click="openClock"><Clock /> ลงเวลา</Button>
+        <Button v-if="isOwner" variant="outline" @click="openPast"><History /> แก้คิววันก่อน</Button>
       </template>
     </PageHeader>
 
     <MessageAlert :message="message" class="mb-4" @close="message = null" />
     <Alert v-if="error" variant="destructive" class="mb-4"><AlertDescription>{{ error }}</AlertDescription></Alert>
+    <Alert v-if="carriedError" variant="destructive" class="mb-4"><AlertDescription>{{ carriedError }}</AlertDescription></Alert>
+    <Alert v-if="carried.length" variant="warning" class="mb-4"><AlertDescription>มีคิวค้างจากวันก่อน · คิวที่นวดแล้วกด “นวดเสร็จแล้ว” แล้วรับเงิน · คิวที่ยังไม่เริ่มนวดให้ “ยกเลิกคิว” ในเมนู ⋮</AlertDescription></Alert>
     <LoadingBar v-if="loading" class="mb-3" />
 
     <!-- ทิปเงินสดที่ยังไม่จ่ายหมอ -->
@@ -524,11 +640,12 @@ async function submitClock(pin: string) {
       class="mb-4 sm:flex sm:w-full sm:[&>button]:flex-1 lg:hidden"
     />
 
-    <div class="grid items-start gap-4 lg:grid-cols-3">
+    <!-- grid-cols-1 ทุกชั้น: คอลัมน์ต้องไม่ขยายตามข้อความยาวจนล้นจอมือถือ -->
+    <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
       <section
         v-for="c in panels"
         :key="c.key"
-        class="grid content-start gap-2.5 rounded-2xl border border-border bg-muted/40 p-3"
+        class="grid grid-cols-1 content-start gap-2.5 rounded-2xl border border-border bg-muted/40 p-3"
         :aria-labelledby="`col-${c.key}`"
       >
         <!-- หัวคอลัมน์: จุดสีบอกสถานะ + ชื่อ + จำนวน (ป้ายสีเดียวกัน) -->
@@ -545,7 +662,7 @@ async function submitClock(pin: string) {
         <div
           v-for="g in groupsOf(c.key)"
           :key="g.orderId"
-          :class="g.rows.length > 1 ? 'grid gap-1.5 rounded-xl border border-dashed border-brand-accent/60 bg-card/40 p-1.5' : 'contents'"
+          :class="g.rows.length > 1 ? 'grid grid-cols-1 gap-1.5 rounded-xl border border-dashed border-brand-accent/60 bg-card/40 p-1.5' : 'contents'"
         >
         <p v-if="g.rows.length > 1" class="m-0 flex flex-wrap items-center gap-x-2 px-1.5 pt-0.5 text-sm font-medium text-heading">
           <Users class="size-4 text-brand-accent" aria-hidden="true" /> มาด้วยกัน {{ g.rows.length }} คน
@@ -555,23 +672,40 @@ async function submitClock(pin: string) {
         <article
           v-for="r in g.rows"
           :key="r.queue_id"
-          class="grid gap-2 rounded-lg border bg-card px-3 py-2.5"
+          class="grid grid-cols-1 gap-2 rounded-lg border bg-card px-3 py-2.5"
           :class="[isOverdue(r) ? 'border-danger ring-1 ring-danger/40' : newIds.has(r.queue_id) ? 'border-primary ring-2 ring-primary/30' : 'border-border', c.key === 'done' ? 'opacity-70' : '']"
         >
           <div class="flex items-center gap-3">
+            <!-- แตะส่วนนี้ = ดูรายละเอียดคิว -->
+            <div
+              role="button"
+              tabindex="0"
+              class="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+              :aria-label="`ดูรายละเอียดคิว ${formatQueueNumber(r.queue_number)}`"
+              @click="detailId = r.queue_id"
+              @keydown.enter.prevent="detailId = r.queue_id"
+              @keydown.space.prevent="detailId = r.queue_id"
+            >
             <span class="num w-11 shrink-0 text-xl leading-none font-semibold text-heading">{{ formatQueueNumber(r.queue_number) }}</span>
             <div class="min-w-0 flex-1">
-              <p class="m-0 truncate text-[15px] leading-snug font-medium text-heading">{{ r.service_name }} {{ formatDuration(r.duration_minutes) }}</p>
-              <p class="m-0 truncate text-[13px] leading-snug text-muted-foreground">
+              <p class="m-0 text-[15px] leading-snug font-medium text-heading">{{ r.service_name }} {{ formatDuration(r.duration_minutes) }}</p>
+              <p class="m-0 text-[13px] leading-snug text-muted-foreground">
                 <template v-if="r.therapist">{{ r.therapist.nickname }}{{ r.therapist.is_freelance ? ' (หมอวิ่ง)' : '' }}</template>
                 <template v-else-if="g.rows.length === 1">{{ r.order.customer_name ?? 'ลูกค้าทั่วไป' }}</template>
                 <template v-else>ยังไม่มีหมอ</template>
-                <span v-if="isOverdue(r)" class="font-medium text-danger-ink"> · เลยเวลา {{ -(minutesLeft(r) ?? 0) }} นาที</span>
+                <span v-if="isCarried(r)" class="block font-medium whitespace-nowrap text-danger-ink">ค้างจาก {{ shortThaiDate(r.order.business_date) }}</span>
+                <span v-else-if="isOverdue(r)" class="font-medium text-danger-ink"> · เลยเวลา {{ -(minutesLeft(r) ?? 0) }} นาที</span>
                 <span v-else-if="minutesLeft(r) !== null" class="text-heading"> · เหลือ <span class="num font-semibold">{{ Math.max(0, minutesLeft(r)!) }}</span> นาที</span>
                 <span v-else-if="isWaiting(r.queue_status)"> · เวลา <span class="num">{{ bangkokTime(r.planned_starts_at) }}</span></span>
                 <span v-if="r.follows_queue_id"> · ต่อจากคิว <span class="num">{{ queueNo(r.follows_queue_id) }}</span></span>
               </p>
+              <!-- นวดเสร็จแล้ว: เวลาที่จบ + ราคาค่าบริการ (ก่อนส่วนลด ไม่รวมทิป) -->
+              <p v-if="r.queue_status === 'COMPLETED'" class="m-0 flex flex-wrap items-baseline justify-between gap-x-2 text-[13px] leading-snug text-muted-foreground">
+                <span v-if="r.completed_at">เสร็จ <span class="num">{{ bangkokTime(r.completed_at) }}</span> น.</span>
+                <span class="num ml-auto text-[15px] font-semibold text-heading">{{ formatBaht(Number(r.unit_price)) }}</span>
+              </p>
               <p v-if="r.cancel_reason && r.queue_status === 'CANCELLED'" class="m-0 truncate text-[13px] text-danger-ink">ยกเลิก: {{ r.cancel_reason }}</p>
+            </div>
             </div>
             <!-- กล่องรวม (มือถือ): ป้ายสถานะ -->
             <span
@@ -627,6 +761,81 @@ async function submitClock(pin: string) {
         </div>
       </section>
     </div>
+
+    <!-- รายละเอียดคิว -->
+    <Dialog :open="!!detail" @update:open="(v) => !v && (detailId = null)">
+      <DialogContent v-if="detail" class="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>คิว <span class="num">{{ formatQueueNumber(detail.queue_number) }}</span></DialogTitle>
+          <DialogDescription>{{ detail.service_name }} {{ formatDuration(detail.duration_minutes) }}</DialogDescription>
+        </DialogHeader>
+        <div class="-mx-6 grid grid-cols-1 content-start gap-4 overflow-y-auto px-6">
+          <dl class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-[15px]">
+            <template v-for="[label, value] in detailFields" :key="label">
+              <dt class="text-muted-foreground">{{ label }}</dt>
+              <dd class="m-0 text-right font-medium break-words text-heading">{{ value }}</dd>
+            </template>
+          </dl>
+          <div v-if="detail.handovers.length" class="grid gap-1.5">
+            <h3 class="m-0 text-sm font-semibold text-heading">ประวัติเปลี่ยนหมอ</h3>
+            <p v-for="(h, n) in detail.handovers" :key="n" class="m-0 text-sm text-muted-foreground">
+              {{ h.nickname }} <span class="num">{{ bangkokTime(h.started_at) }}–{{ bangkokTime(h.ended_at) }}</span> น. · {{ h.reason }}
+            </p>
+          </div>
+          <dl v-if="detailInvoice" class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 border-t border-border pt-3 text-[15px]">
+            <dt class="text-muted-foreground">เลขที่บิล</dt>
+            <dd class="m-0 text-right font-medium break-words text-heading">{{ detailInvoice.invoice_number ?? '-' }}</dd>
+            <dt class="text-muted-foreground">ยอดบิล</dt>
+            <dd class="num m-0 text-right font-medium text-heading">{{ formatBaht(Number(detailInvoice.total)) }}</dd>
+            <dt class="text-muted-foreground">รับแล้ว</dt>
+            <dd class="num m-0 text-right font-medium text-heading">{{ formatBaht(Number(detailInvoice.paid_amount)) }}</dd>
+            <dt class="text-muted-foreground">ค้างชำระ</dt>
+            <dd class="num m-0 text-right font-medium text-heading">{{ formatBaht(Number(detailInvoice.balance)) }}</dd>
+          </dl>
+        </div>
+        <DialogFooter class="gap-2">
+          <Button variant="outline" @click="detailId = null">ปิด</Button>
+          <Button v-if="isOwner && detail.queue_status === 'COMPLETED'" variant="outline" @click="openEdit(detail.queue_id, detail.queue_number)">
+            <Pencil /> แก้ไข
+          </Button>
+          <!-- เฉพาะเมื่อมีบิลแล้ว: หน้าชำระเงินจะออกบิลใหม่ให้เองถ้ายังไม่มี -->
+          <Button v-if="detailInvoice" as-child>
+            <NuxtLink :to="`/checkout/${detail.order.order_id}`"><Banknote /> เปิดบิล</NuxtLink>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <QueueEditDialog :queue-id="editTarget?.id ?? null" :title="editTarget?.title ?? ''" @close="editTarget = null" @saved="onEdited" />
+
+    <!-- แก้คิววันก่อน (เจ้าของร้าน) -->
+    <Dialog v-model:open="pastDialog">
+      <DialogContent class="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>แก้คิววันก่อน</DialogTitle>
+          <DialogDescription>เลือกวันที่ แล้วแตะคิวที่จะแก้</DialogDescription>
+        </DialogHeader>
+        <div class="-mx-6 grid grid-cols-1 content-start gap-2 overflow-y-auto px-6">
+          <TextField v-model="pastDate" type="date" label="วันที่" :max="board?.business_date" />
+          <p v-if="pastLoading" class="m-0 text-sm text-muted-foreground">กำลังโหลด…</p>
+          <Alert v-else-if="pastError" variant="destructive"><AlertDescription>{{ pastError }}</AlertDescription></Alert>
+          <p v-else-if="pastDate && !pastRows.length" class="m-0 text-sm text-muted-foreground">ไม่มีคิวที่นวดเสร็จในวันนี้</p>
+          <button
+            v-for="r in pastRows"
+            :key="r.queue_id"
+            type="button"
+            class="rounded-lg border border-border px-4 py-3 text-left transition-colors hover:border-primary hover:bg-secondary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+            @click="openEdit(r.queue_id, r.queue_number)"
+          >
+            <span class="block font-medium text-heading">คิว <span class="num">{{ formatQueueNumber(r.queue_number) }}</span> · {{ r.service_name }}</span>
+            <span class="block text-sm text-muted-foreground">
+              {{ r.therapist?.nickname ?? 'ไม่มีหมอ' }} · {{ r.order.customer_name ?? 'ลูกค้าทั่วไป' }}<template v-if="r.completed_at"> · เสร็จ {{ bangkokTime(r.completed_at) }} น.</template>
+            </span>
+          </button>
+        </div>
+        <DialogFooter><Button variant="outline" @click="pastDialog = false">ปิด</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
 
     <!-- รวมกับกลุ่มอื่น -->
     <Dialog v-model:open="mergeDialog">

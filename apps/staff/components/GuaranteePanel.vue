@@ -53,13 +53,15 @@ function openRate(emp: Emp) {
   Object.assign(rateForm, { amount: currentRate(emp.id)?.daily_amount ?? '', from: today, reason: '' })
   rateDialog.value = true
 }
+// ช่องว่างไม่ใช่ 0 — 0 แปลว่าเลิกประกัน ต้องพิมพ์เอง
+const amountValid = computed(() => String(rateForm.amount ?? '').trim() !== '' && Number(rateForm.amount) >= 0)
 async function saveRate() {
-  if (!rateEmp.value) return
+  if (!rateEmp.value || !amountValid.value) return
   const empId = rateEmp.value.id
   saving.value = true
   try {
     await run(() => must(supabase.rpc('set_employee_guarantee', {
-      p_employee_id: empId, p_daily_amount: Number(rateForm.amount) || 0, p_effective_from: rateForm.from, p_reason: rateForm.reason.trim(),
+      p_employee_id: empId, p_daily_amount: Number(rateForm.amount), p_effective_from: rateForm.from, p_reason: rateForm.reason.trim(),
     })))
     rateDialog.value = false
     message.value = { type: 'success', text: `บันทึกยอดประกันมือของ ${rateEmp.value.nickname} แล้ว` }
@@ -233,7 +235,7 @@ async function override(r: AttendanceRow, grant: boolean) {
           <TextField v-model="rateForm.reason" label="เหตุผล" hint="อย่างน้อย 3 ตัวอักษร" />
           <DialogFooter class="gap-2">
             <Button type="button" variant="outline" @click="rateDialog = false">ยกเลิก</Button>
-            <Button type="submit" :disabled="saving || rateForm.reason.trim().length < 3">{{ saving ? 'กำลังบันทึก…' : 'บันทึกยอด' }}</Button>
+            <Button type="submit" :disabled="saving || !amountValid || rateForm.reason.trim().length < 3">{{ saving ? 'กำลังบันทึก…' : 'บันทึกยอด' }}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

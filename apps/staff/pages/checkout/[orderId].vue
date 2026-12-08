@@ -6,11 +6,15 @@ import { ArrowLeft, Banknote, Camera, Check, CircleCheck, QrCode } from '@lucide
 import {
   formatBaht,
   formatDuration,
+  formatQueueNumber,
   newIdempotencyKey,
   paymentMethodLabels,
   reasonSchema,
   bangkokTime,
   type InvoiceView,
+  type PosBoard,
+  type PosOrder,
+  type PosOrderItem,
   type SlipCheck,
 } from '@ifeew/shared'
 
@@ -64,6 +68,69 @@ useRealtimeReload(
   () => (invoice.value ? [{ table: 'invoices', filter: `id=eq.${invoice.value.invoice_id}` }] : null),
   reloadFromOtherDevice,
 )
+
+// ---------------------------------------------------------------------------
+// รายละเอียดทั้งหมด (แตะรายการ) — อ่านอย่างเดียว: ข้อมูลคิวของออเดอร์ + เวลาของบิล
+// ---------------------------------------------------------------------------
+const detailDialog = ref(false)
+const detailOrder = ref<PosOrder | null>(null)
+const detailError = ref<string | null>(null)
+const detailLoading = ref(false)
+
+async function openDetail() {
+  detailDialog.value = true
+  detailLoading.value = true
+  detailError.value = null
+  detailOrder.value = null
+  try {
+    const info = await must(supabase.from('service_orders').select('branch_id, business_date').eq('id', orderId.value).single())
+    const board = (await must(supabase.rpc('pos_board', { p_branch_id: info!.branch_id, p_date: info!.business_date }))) as unknown as PosBoard
+    detailOrder.value = board.orders.find((o) => o.order_id === orderId.value) ?? null
+    if (!detailOrder.value) detailError.value = 'ไม่พบข้อมูลคิวของบิลนี้'
+  } catch (e) {
+    detailError.value = errorText(e, 'โหลดรายละเอียดไม่สำเร็จ')
+  } finally {
+    detailLoading.value = false
+  }
+}
+
+const dateTime = (iso: string | null) =>
+  iso ? `${new Date(iso).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', timeZone: 'Asia/Bangkok' })} ${bangkokTime(iso)} น.` : null
+const filled = (fields: Array<[string, string | null | undefined]>) => fields.filter((f): f is [string, string] => !!f[1])
+
+const queueFields = (q: PosOrderItem) => {
+  const fuel = Number(q.therapist?.fuel_amount ?? 0)
+  return filled([
+    ['หมอ', q.therapist ? `${q.therapist.nickname}${q.therapist.is_freelance ? ' (หมอวิ่ง)' : ''}` : 'ยังไม่มีหมอ'],
+    ['ค่าน้ำมันหมอวิ่ง', fuel > 0 ? formatBaht(fuel) : null],
+    ['ราคา', formatBaht(Number(q.unit_price))],
+    ['นัดเวลา', `${bangkokTime(q.planned_starts_at)}–${bangkokTime(q.planned_ends_at)} น.`],
+    ['เริ่มนวด', dateTime(q.started_at)],
+    ['นวดเสร็จ', dateTime(q.completed_at)],
+    ['เปลี่ยนหมอ', q.handovers.map((h) => `${h.nickname} ${bangkokTime(h.started_at)}–${bangkokTime(h.ended_at)} (${h.reason})`).join(', ')],
+    ['เหตุผลที่ยกเลิก', q.queue_status === 'CANCELLED' ? q.cancel_reason : null],
+  ])
+}
+
+const billFields = computed(() => {
+  const v = invoice.value
+  const o = detailOrder.value
+  if (!v) return []
+  return filled([
+    ['ลูกค้า', [v.customer_name ?? 'ลูกค้าทั่วไป', o?.phone_masked].filter(Boolean).join(' · ')],
+    ['ช่องทาง', o ? (o.booking_code ? `จองล่วงหน้า ${o.booking_code}` : 'หน้าร้าน') : null],
+    ['เปิดคิว', dateTime(o?.created_at ?? null)],
+    ['หมายเหตุ', o?.note],
+    ['เลขที่บิล', v.invoice_number],
+    ['เลขที่ใบเสร็จ', v.receipt_number],
+    ['ออกบิล', dateTime(v.issued_at)],
+    ['จ่ายครบ', dateTime(v.paid_at)],
+    ['ก่อนส่วนลด', formatBaht(Number(v.subtotal))],
+    ['ส่วนลด', Number(v.discount_total) ? formatBaht(Number(v.discount_total)) : null],
+    ['ยอดบิล', formatBaht(Number(v.total))],
+    ['คืนเงินแล้ว', Number(v.refunded_amount) ? formatBaht(Number(v.refunded_amount)) : null],
+  ])
+})
 
 const isDraft = computed(() => invoice.value?.status === 'DRAFT')
 const payable = computed(() => ['ISSUED', 'PARTIALLY_PAID'].includes(invoice.value?.status ?? ''))
@@ -344,10 +411,20 @@ async function submitRefund() {
 
       <!-- รายการ -->
       <section class="rounded-xl border border-border bg-card shadow-soft" aria-labelledby="items-h">
-        <h2 id="items-h" class="m-0 border-b border-border px-5 py-3 text-[15px] font-semibold">รายการ</h2>
+        <div class="flex items-center justify-between gap-3 border-b border-border py-1.5 pr-3 pl-5">
+          <h2 id="items-h" class="m-0 text-[15px] font-semibold">รายการ</h2>
+          <Button size="sm" variant="ghost" @click="openDetail">ดูรายละเอียด</Button>
+        </div>
         <ul class="m-0 grid list-none p-0">
           <li v-for="i in invoice.items" :key="i.invoice_item_id" class="flex items-start justify-between gap-3 border-b border-border px-5 py-3 last:border-0">
-            <div class="min-w-0">
+            <div
+              role="button"
+              tabindex="0"
+              class="min-w-0 flex-1 cursor-pointer rounded-md focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+              @click="openDetail"
+              @keydown.enter.prevent="openDetail"
+              @keydown.space.prevent="openDetail"
+            >
               <p class="m-0 text-[15px] text-heading">{{ i.description }} <span class="text-muted-foreground">{{ formatDuration(i.duration_minutes) }}</span></p>
               <p v-if="Number(i.discount_amount)" class="m-0 text-sm text-muted-foreground">
                 ลด <span class="num">{{ formatBaht(Number(i.discount_amount)) }}</span><template v-if="i.discount_reason"> · {{ i.discount_reason }}</template>
@@ -471,6 +548,38 @@ async function submitRefund() {
         <Button variant="ghost" size="sm" class="text-danger-ink hover:bg-danger-soft hover:text-danger-ink" @click="voidDialog = true; voidReason = ''">ยกเลิกบิลนี้</Button>
       </div>
     </template>
+
+    <!-- รายละเอียดทั้งหมด -->
+    <Dialog v-model:open="detailDialog">
+      <DialogContent class="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>รายละเอียด</DialogTitle>
+          <DialogDescription>ข้อมูลการนวดและบิลนี้</DialogDescription>
+        </DialogHeader>
+        <div class="-mx-6 grid grid-cols-1 content-start gap-4 overflow-y-auto px-6">
+          <LoadingBar v-if="detailLoading" />
+          <Alert v-if="detailError" variant="destructive"><AlertDescription>{{ detailError }}</AlertDescription></Alert>
+          <section v-for="q in detailOrder?.items ?? []" :key="q.queue_id" class="grid gap-2 border-b border-border pb-4">
+            <h3 class="m-0 text-[15px] font-semibold text-heading">
+              คิว <span class="num">{{ formatQueueNumber(q.queue_number) }}</span> · {{ q.service_name }} {{ formatDuration(q.duration_minutes) }}
+            </h3>
+            <dl class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[15px]">
+              <template v-for="[label, value] in queueFields(q)" :key="label">
+                <dt class="text-muted-foreground">{{ label }}</dt>
+                <dd class="m-0 text-right font-medium break-words text-heading">{{ value }}</dd>
+              </template>
+            </dl>
+          </section>
+          <dl class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[15px]">
+            <template v-for="[label, value] in billFields" :key="label">
+              <dt class="text-muted-foreground">{{ label }}</dt>
+              <dd class="m-0 text-right font-medium break-words text-heading">{{ value }}</dd>
+            </template>
+          </dl>
+        </div>
+        <DialogFooter><Button variant="outline" @click="detailDialog = false">ปิด</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
 
     <!-- ส่วนลด -->
     <Dialog v-model:open="discountDialog">

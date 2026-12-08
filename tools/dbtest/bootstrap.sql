@@ -78,6 +78,34 @@ create function extensions.finish() returns setof text language sql as $$ select
 grant execute on all functions in schema extensions to public;
 alter role postgres set search_path = "$user", public, extensions;
 
+-- pg_net / pg_cron / vault stub (ไม่ส่งออกจริง ไม่ตั้งเวลาจริง)
+create schema net;
+create function net.http_post(url text, body jsonb default '{}', params jsonb default '{}',
+                              headers jsonb default '{}', timeout_milliseconds integer default 5000)
+returns bigint language sql as $$ select 1::bigint $$;
+create schema cron;
+create table cron.job (jobid serial primary key, jobname text unique, schedule text, command text);
+create function cron.schedule(job_name text, schedule text, command text) returns bigint language sql as $$
+  insert into cron.job (jobname, schedule, command) values ($1, $2, $3)
+  on conflict (jobname) do update set schedule = excluded.schedule, command = excluded.command
+  returning jobid::bigint
+$$;
+create function cron.unschedule(job_name text) returns boolean language sql as $$
+  delete from cron.job where jobname = $1; select true
+$$;
+create schema vault;
+create table vault.secrets (id uuid primary key default gen_random_uuid(), secret text, name text, description text);
+create view vault.decrypted_secrets as select id, name, secret as decrypted_secret from vault.secrets;
+create function vault.create_secret(new_secret text, new_name text default null, new_description text default '')
+returns uuid language sql as $$
+  insert into vault.secrets (secret, name, description) values ($1, $2, $3) returning id
+$$;
+create function vault.update_secret(secret_id uuid, new_secret text) returns void language sql as $$
+  update vault.secrets set secret = $2 where id = $1
+$$;
+
+create publication supabase_realtime;
+
 -- storage stub
 create schema storage;
 grant usage on schema storage to anon, authenticated, service_role;

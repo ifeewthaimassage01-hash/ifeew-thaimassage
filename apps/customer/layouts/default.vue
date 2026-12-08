@@ -27,10 +27,10 @@ const tel = (p: string) => `tel:${p.replace(/\s|-/g, '')}`
     <div class="flex min-h-dvh flex-col">
       <!-- Topbar -->
       <header class="sticky top-0 z-30 border-b border-transparent bg-background/80 backdrop-blur-md">
-        <div class="mx-auto flex h-[76px] w-full max-w-[1200px] items-center gap-4 px-4 md:px-8">
-          <NuxtLink to="/" class="flex shrink-0 items-center gap-2.5 text-heading no-underline" aria-label="I'FEEW THAIMASSAGE หน้าแรก">
+        <div class="mx-auto flex h-[76px] w-full max-w-[1200px] items-center gap-2 px-4 sm:gap-4 md:px-8">
+          <NuxtLink to="/" class="flex shrink-0 items-center gap-2 text-heading no-underline sm:gap-2.5" aria-label="I'FEEW THAIMASSAGE หน้าแรก">
             <BrandMark class="size-10" />
-            <span class="font-display text-[19px] leading-[1.05] font-semibold tracking-tight">I'FEEW<br>THAIMASSAGE</span>
+            <span class="font-display text-[17px] leading-[1.05] font-semibold tracking-tight sm:text-[19px]">I'FEEW<br>THAIMASSAGE</span>
           </NuxtLink>
 
           <nav aria-label="เมนูหลัก" class="mx-auto hidden lg:block">

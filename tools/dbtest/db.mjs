@@ -31,7 +31,8 @@ export async function startDb(root, { reset = true } = {}) {
     const sb = path.join(root, 'supabase')
     for (const f of fs.readdirSync(path.join(sb, 'migrations')).sort()) {
       try {
-        await client.query(read(path.join(sb, 'migrations', f)))
+        // pg_net ไม่มีใน embedded Postgres — ใช้ stub ใน bootstrap.sql แทน
+        await client.query(read(path.join(sb, 'migrations', f)).replace(/^create extension if not exists pg_net[^;]*;/gim, ''))
       } catch (e) {
         throw new Error(`migration ${f}: ${e.message}`)
       }
