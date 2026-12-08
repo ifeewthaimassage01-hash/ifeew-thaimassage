@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // คิววันนี้ของสาขา (Realtime): เรียกคิว/เลือกหมอ, หมอรับคิว, เริ่ม-จบบริการ, ยกเลิก
 // มือถือ: แท็บ รอเรียก / กำลังให้บริการ / เสร็จ-ยกเลิก · จอใหญ่แสดงครบทุกคอลัมน์
-// Phase 6: เปลี่ยนหมอระหว่างบริการ, ต่อเวลา, ย้อนเริ่ม/จบ (15 นาที), หมอกดคิวด้วย PIN โดยไม่ต้อง logout หน้าร้าน
+// Phase 6: เปลี่ยนหมอระหว่างบริการ, เปลี่ยนเวลา, เพิ่มบริการ, ย้อนเริ่ม/จบ (15 นาที), หมอกดคิวด้วย PIN โดยไม่ต้อง logout หน้าร้าน
 import { Banknote, CircleCheck, Clock, EllipsisVertical, HandHeart, History, Hourglass, KeyRound, Pencil, Users } from '@lucide/vue'
 import {
   QUEUE_OVERDUE_MINUTES,
@@ -298,7 +298,7 @@ async function act(r: Row, fn: () => PromiseLike<{ data: unknown; error: unknown
 }
 
 // จบบริการ → ไปหน้าชำระเงินของลูกค้าคนนั้นทันที
-//   (ถ้าลูกค้ายังมีคิวอื่นรอ/กำลังทำอยู่ เช่นต่อเวลาที่เริ่มต่อให้อัตโนมัติ จะอยู่หน้าคิวต่อ)
+//   (ถ้าลูกค้ายังมีคิวอื่นรอ/กำลังทำอยู่ เช่นบริการที่เพิ่มไว้ซึ่งเริ่มต่อให้อัตโนมัติ จะอยู่หน้าคิวต่อ)
 async function complete(r: Row) {
   if (!(await confirm({ title: `จบบริการคิว ${formatQueueNumber(r.queue_number)}?`, description: r.service_name, confirmText: 'จบบริการ' }))) return
   busy.value = r.queue_id
@@ -481,7 +481,50 @@ async function submitUndo() {
 }
 
 // ---------------------------------------------------------------------------
-// ต่อเวลา (หมอคนเดิม เริ่มต่อทันทีเมื่อจบรายการเดิม)
+// เปลี่ยนเวลา: บริการเดิม เพิ่มหรือลดระยะเวลา (ไม่สร้างรายการใหม่ — queue_add_time)
+// ---------------------------------------------------------------------------
+type TimeOption = { option_id: string; duration_minutes: number; price: number; extra: number }
+const timeDialog = ref(false)
+const timeRow = ref<Row | null>(null)
+const timeOptions = ref<TimeOption[]>([])
+const timeOption = ref<string | null>(null)
+const timeError = ref<string | null>(null)
+const timeLoading = ref(false)
+const timeItems = computed(() =>
+  timeOptions.value.map((o) => ({
+    value: o.option_id,
+    title: `${formatDuration(o.duration_minutes)} · ${formatBaht(Number(o.price))}${Number(o.extra) > 0 ? ` (เพิ่ม ${formatBaht(Number(o.extra))})` : Number(o.extra) < 0 ? ` (ลด ${formatBaht(-Number(o.extra))})` : ''}`,
+  })),
+)
+async function openAddTime(r: Row) {
+  timeRow.value = r
+  timeOptions.value = []
+  timeOption.value = null
+  timeError.value = null
+  timeLoading.value = true
+  timeDialog.value = true
+  try {
+    const data = (await must(supabase.rpc('queue_add_time_options', { p_queue_id: r.queue_id }))) as unknown as TimeOption[]
+    if (timeRow.value?.queue_id === r.queue_id) timeOptions.value = data
+  } catch (e) {
+    timeError.value = (e as { code?: string }).code === 'PGRST202'
+      ? 'ยังเปลี่ยนเวลาไม่ได้: ฐานข้อมูลยังไม่ได้อัปเดต (migration 089)'
+      : errorText(e, 'โหลดระยะเวลาไม่สำเร็จ')
+  } finally {
+    timeLoading.value = false
+  }
+}
+async function submitAddTime() {
+  const r = timeRow.value
+  const option = timeOption.value
+  if (!r || !option) return
+  await act(r, () => supabase.rpc('queue_add_time', { p_queue_id: r.queue_id, p_option_id: option }),
+    'เปลี่ยนเวลาคิว ' + formatQueueNumber(r.queue_number) + ' แล้ว')
+  timeDialog.value = false
+}
+
+// ---------------------------------------------------------------------------
+// เพิ่มบริการ (รายการใหม่ หมอคนเดิม เริ่มต่อทันทีเมื่อจบรายการเดิม)
 // ---------------------------------------------------------------------------
 const extendDialog = ref(false)
 const extendRow = ref<Row | null>(null)
@@ -507,7 +550,7 @@ async function submitExtend() {
   const option = extendOption.value
   if (!r || !option) return
   await act(r, () => supabase.rpc('queue_extend', { p_queue_id: r.queue_id, p_option_id: option, p_idempotency_key: extendKey }),
-    'ต่อเวลาคิว ' + formatQueueNumber(r.queue_number) + ' แล้ว')
+    'เพิ่มบริการให้คิว ' + formatQueueNumber(r.queue_number) + ' แล้ว')
   extendDialog.value = false
 }
 
@@ -724,10 +767,15 @@ async function submitClock(pin: string) {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" class="w-48">
                 <template v-if="r.queue_status === 'IN_SERVICE'">
-                  <DropdownMenuItem @select="openExtend(r)">ต่อเวลา</DropdownMenuItem>
+                  <DropdownMenuItem @select="openAddTime(r)">เปลี่ยนเวลา</DropdownMenuItem>
+                  <DropdownMenuItem @select="openExtend(r)">เพิ่มบริการ</DropdownMenuItem>
                   <DropdownMenuItem @select="openCall(r)">เปลี่ยนหมอ</DropdownMenuItem>
                   <DropdownMenuItem v-if="device.token.value && r.therapist?.user_id" @select="openPin(r)"><KeyRound /> หมอกด PIN</DropdownMenuItem>
                   <DropdownMenuItem v-if="withinUndo(r.started_at)" @select="openUndo(r)">ย้อนกลับ (ยังไม่เริ่ม)</DropdownMenuItem>
+                </template>
+                <template v-if="isWaiting(r.queue_status) && !isCarried(r)">
+                  <DropdownMenuItem @select="openAddTime(r)">เปลี่ยนเวลา</DropdownMenuItem>
+                  <DropdownMenuItem @select="openExtend(r)">เพิ่มบริการ</DropdownMenuItem>
                 </template>
                 <DropdownMenuItem v-if="r.queue_status === 'COMPLETED' && withinUndo(r.completed_at)" @select="openUndo(r)">ย้อนกลับ (ยังไม่เสร็จ)</DropdownMenuItem>
                 <DropdownMenuItem v-if="canMerge(r) && r.queue_status !== 'COMPLETED'" @select="openMerge(r)">
@@ -957,18 +1005,41 @@ async function submitClock(pin: string) {
       </DialogContent>
     </Dialog>
 
-    <!-- ต่อเวลา -->
+    <!-- เปลี่ยนเวลา (บริการเดิม) -->
+    <Dialog v-model:open="timeDialog">
+      <DialogContent class="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>เปลี่ยนเวลาคิว <span class="num">{{ timeRow ? formatQueueNumber(timeRow.queue_number) : '' }}</span></DialogTitle>
+          <DialogDescription v-if="timeRow">
+            ตอนนี้ {{ timeRow.service_name }} {{ formatDuration(timeRow.duration_minutes) }} · {{ formatBaht(Number(timeRow.unit_price)) }}
+          </DialogDescription>
+        </DialogHeader>
+        <form class="grid gap-4" @submit.prevent="submitAddTime">
+          <p v-if="timeLoading" class="m-0 text-sm text-muted-foreground">กำลังโหลด…</p>
+          <Alert v-else-if="timeError" variant="destructive"><AlertDescription>{{ timeError }}</AlertDescription></Alert>
+          <p v-else-if="!timeOptions.length" class="m-0 text-sm text-muted-foreground">บริการนี้ไม่มีระยะเวลาอื่นในเมนู</p>
+          <SelectField v-else v-model="timeOption" label="เปลี่ยนเป็นเวลา" :items="timeItems" placeholder="เลือกเวลา" />
+          <DialogFooter class="gap-2">
+            <Button type="button" variant="outline" @click="timeDialog = false">ปิด</Button>
+            <Button type="submit" :disabled="!timeOption || !timeRow || busy === timeRow.queue_id">เปลี่ยนเวลา</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+
+    <!-- เพิ่มบริการ -->
     <Dialog v-model:open="extendDialog">
       <DialogContent class="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>ต่อเวลาคิว <span class="num">{{ extendRow ? formatQueueNumber(extendRow.queue_number) : '' }}</span></DialogTitle>
-          <DialogDescription>{{ extendRow?.therapist?.nickname }} ให้บริการต่อทันทีเมื่อ {{ extendRow?.service_name }} จบ</DialogDescription>
+          <DialogTitle>เพิ่มบริการ คิว <span class="num">{{ extendRow ? formatQueueNumber(extendRow.queue_number) : '' }}</span></DialogTitle>
+          <DialogDescription v-if="extendRow?.queue_status === 'IN_SERVICE'">{{ extendRow.therapist?.nickname }} ให้บริการต่อทันทีเมื่อ {{ extendRow.service_name }} จบ</DialogDescription>
+          <DialogDescription v-else>ต่อจาก {{ extendRow?.service_name }} · หมอคนเดียวกันทำต่อเมื่อรายการแรกจบ</DialogDescription>
         </DialogHeader>
         <form class="grid gap-4" @submit.prevent="submitExtend">
-          <SelectField v-model="extendOption" label="บริการที่ต่อ" :items="extendItems" placeholder="เลือกบริการ" />
+          <SelectField v-model="extendOption" label="บริการที่เพิ่ม" :items="extendItems" placeholder="เลือกบริการ" />
           <DialogFooter class="gap-2">
             <Button type="button" variant="outline" @click="extendDialog = false">ปิด</Button>
-            <Button type="submit" :disabled="!extendOption || !extendRow || busy === extendRow.queue_id">ต่อเวลา</Button>
+            <Button type="submit" :disabled="!extendOption || !extendRow || busy === extendRow.queue_id">เพิ่มบริการ</Button>
           </DialogFooter>
         </form>
       </DialogContent>

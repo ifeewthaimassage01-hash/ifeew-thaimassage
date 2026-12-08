@@ -1265,6 +1265,14 @@ export type Database = {
         }
         Returns: undefined
       }
+      queue_add_time_options: {
+        Args: { p_queue_id: string }
+        Returns: Json
+      }
+      queue_add_time: {
+        Args: { p_queue_id: string; p_option_id: string }
+        Returns: Json
+      }
       owner_queue_edit_context: {
         Args: { p_queue_id: string }
         Returns: Json
