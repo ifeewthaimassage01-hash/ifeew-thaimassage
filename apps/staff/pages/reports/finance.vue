@@ -89,7 +89,7 @@ function exportCsv() {
 
 <template>
   <div>
-    <PageHeader title="รายงานการเงิน" description="รายรับนับตามวันที่รับเงินจริง ไม่รวมทิป · ค่ามือรวมเงินเติมประกันมือและรายการปรับ">
+    <PageHeader title="รายงานการเงิน" description="รายรับนับตามวันที่รับเงินจริง ไม่รวมทิป · รายจ่ายรวมค่าแรงหมอวิ่ง · ค่ามือรวมเงินเติมประกันมือและรายการปรับ">
       <template #actions><Button variant="outline" @click="exportCsv"><Download /> ส่งออก CSV</Button></template>
     </PageHeader>
 
