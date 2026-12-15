@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(3);
+select plan(4);
 
 -- เวลาเปิดร้านครอบตอนนี้
 update public.branch_holidays set is_active = false;
@@ -77,6 +77,17 @@ select is((pg_temp.j('fr') -> 'rows' -> 0 ->> 'expenses')::numeric >= pg_temp.v(
 select is((pg_temp.j('fr') -> 'rows' -> 0 ->> 'gross_profit')::numeric,
   (pg_temp.j('fr') -> 'rows' -> 0 ->> 'net_revenue')::numeric - (pg_temp.j('fr') -> 'rows' -> 0 ->> 'expenses')::numeric
     - (pg_temp.j('fr') -> 'rows' -> 0 ->> 'commission_cost')::numeric, 'กำไร = รายรับสุทธิ − รายจ่าย − ค่ามือ');
+
+-- แดชบอร์ดเจ้าของร้านตรงกับรายงานการเงิน (ทุกสาขา)
+set local role authenticated;
+select pg_temp.put('fa', public.finance_report('20000000-0000-4000-8000-000000000001', null,
+  pg_temp.v('bd')::date, pg_temp.v('bd')::date, 'DAY')::text);
+select pg_temp.put('db', public.owner_dashboard('20000000-0000-4000-8000-000000000001')::text);
+reset role;
+select is(
+  (select (e ->> 'profit')::numeric from jsonb_array_elements(pg_temp.j('db') -> 'daily') e where e ->> 'date' = pg_temp.v('bd')),
+  (select sum((r ->> 'gross_profit')::numeric) from jsonb_array_elements(pg_temp.j('fa') -> 'rows') r),
+  'กำไรรายวันบนแดชบอร์ดตรงกับรายงานการเงิน');
 
 select * from finish();
 rollback;
