@@ -353,30 +353,7 @@ const dayLabel = (d: string) =>
         <LoadingBar v-if="daysLoading" />
         <p v-if="daysError" class="m-0 text-sm text-danger-ink">{{ daysError }}</p>
         <p v-else-if="!daysLoading && !days.length" class="m-0 py-6 text-center text-muted-foreground">ไม่มีงานในเดือนนี้</p>
-        <div v-else class="grid gap-3">
-          <section v-for="d in days" :key="d.date" class="rounded-lg border border-border">
-            <header class="flex items-baseline justify-between gap-3 border-b border-border px-4 py-2.5">
-              <span class="font-medium text-heading">{{ dayLabel(d.date) }}</span>
-              <span class="num font-semibold text-heading">{{ formatBaht(Number(d.total)) }}</span>
-            </header>
-            <ul class="m-0 grid list-none gap-1 px-4 py-2.5 text-sm">
-              <li v-for="(j, i) in d.jobs" :key="i" class="flex justify-between gap-3">
-                <span><span class="num text-muted-foreground">{{ j.time ?? '–' }}</span> {{ j.service_name }} {{ formatDuration(j.minutes) }}<span v-if="j.handover" class="text-muted-foreground"> (ส่งต่อ)</span></span>
-                <span class="num shrink-0">{{ formatBaht(Number(j.fee)) }}</span>
-              </li>
-              <li v-if="Number(d.guarantee) > 0" class="flex justify-between gap-3">
-                <span>ประกันมือ<span v-if="d.guarantee_base" class="text-muted-foreground"> (เติมให้ครบ {{ formatBaht(Number(d.guarantee_base)) }})</span></span>
-                <span class="num shrink-0">{{ formatBaht(Number(d.guarantee)) }}</span>
-              </li>
-              <li v-if="Number(d.adjustments) !== 0" class="flex justify-between gap-3">
-                <span>ปรับ</span><span class="num shrink-0">{{ formatBaht(Number(d.adjustments)) }}</span>
-              </li>
-              <li v-if="Number(d.tips) > 0" class="flex justify-between gap-3 text-success-ink">
-                <span>ทิป</span><span class="num shrink-0">{{ formatBaht(Number(d.tips)) }}</span>
-              </li>
-            </ul>
-          </section>
-        </div>
+        <TherapistPayDays v-else :days="days" />
       </DialogContent>
     </Dialog>
   </div>

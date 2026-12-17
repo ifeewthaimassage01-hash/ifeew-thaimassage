@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // รายได้ของฉัน — พนักงาน (หมอ) ดูค่าแรงรายวันของบัญชีที่ล็อกอินอยู่ (my_pay_daily: เซิร์ฟเวอร์หาพนักงานจากบัญชี)
 //   ค่าแรง = ค่ามือ + ประกันมือ + รายการปรับ + ทิป · ยอดของวันนี้ยังไม่จบ ติดป้าย "ประมาณการ"
-import { bangkokToday, formatBaht, formatDuration, type TherapistPayDay } from '@ifeew/shared'
+import { bangkokToday, formatBaht, type TherapistPayDay } from '@ifeew/shared'
 
 const supabase = useSupabaseClient()
 const today = bangkokToday()
@@ -47,8 +47,6 @@ const monthLabel = computed(() => {
     ? 'เดือนนี้'
     : new Date(Date.UTC(y, m - 1, 15)).toLocaleDateString('th-TH', { month: 'long', timeZone: 'UTC' })
 })
-const dayLabel = (d: string) =>
-  new Date(`${d}T00:00:00+07:00`).toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Bangkok' })
 </script>
 
 <template>
@@ -73,32 +71,7 @@ const dayLabel = (d: string) =>
         <div v-if="!days" class="grid gap-3 p-5"><Skeleton v-for="i in 3" :key="i" class="h-16" /></div>
         <p v-else-if="!days.length" class="m-0 px-4 py-10 text-center text-muted-foreground">ยังไม่มีรายได้ใน{{ monthLabel }}</p>
 
-        <div v-else class="grid gap-3 p-3 sm:p-4">
-          <section v-for="d in days" :key="d.date" class="rounded-lg border border-border">
-            <header class="flex items-baseline justify-between gap-3 border-b border-border px-4 py-2.5">
-              <span class="font-medium text-heading">
-                {{ dayLabel(d.date) }}<span v-if="d.date === today" class="ml-1.5 text-xs font-normal text-brand-accent">ประมาณการ · ยังไม่จบวัน</span>
-              </span>
-              <span class="num font-semibold text-heading">{{ formatBaht(Number(d.total)) }}</span>
-            </header>
-            <ul class="m-0 grid list-none gap-1 px-4 py-2.5 text-sm">
-              <li v-for="(j, i) in d.jobs" :key="i" class="flex justify-between gap-3">
-                <span><span class="num text-muted-foreground">{{ j.time ?? '–' }}</span> {{ j.service_name }} {{ formatDuration(j.minutes) }}<span v-if="j.handover" class="text-muted-foreground"> (ส่งต่อ)</span></span>
-                <span class="num shrink-0">{{ formatBaht(Number(j.fee)) }}</span>
-              </li>
-              <li v-if="Number(d.guarantee) > 0" class="flex justify-between gap-3">
-                <span>ประกันมือ<span v-if="d.guarantee_base" class="text-muted-foreground"> (เติมให้ครบ {{ formatBaht(Number(d.guarantee_base)) }})</span></span>
-                <span class="num shrink-0">{{ formatBaht(Number(d.guarantee)) }}</span>
-              </li>
-              <li v-if="Number(d.adjustments) !== 0" class="flex justify-between gap-3">
-                <span>ปรับ</span><span class="num shrink-0">{{ formatBaht(Number(d.adjustments)) }}</span>
-              </li>
-              <li v-if="Number(d.tips) > 0" class="flex justify-between gap-3 text-success-ink">
-                <span>ทิป</span><span class="num shrink-0">{{ formatBaht(Number(d.tips)) }}</span>
-              </li>
-            </ul>
-          </section>
-        </div>
+        <div v-else class="p-3 sm:p-4"><TherapistPayDays :days="days" :today="today" /></div>
       </section>
       <p class="m-0 -mt-2 px-1 text-sm text-muted-foreground">ค่าแรง = ค่ามือ + ประกันมือ + รายการปรับ + ทิป</p>
     </div>

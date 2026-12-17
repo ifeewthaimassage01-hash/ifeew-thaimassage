@@ -68,11 +68,16 @@ const days = computed(() => {
   const m = new Map<string, typeof rows.value>()
   for (const r of rows.value) m.set(r.date, [...(m.get(r.date) ?? []), r])
   return [...m.entries()].reverse().map(([date, list]) => ({
-    date, list: [...list].reverse(),
+    date, list: [...list].reverse(), closing: list[list.length - 1]!.balance,
     in: list.reduce((s, r) => s + r.in, 0), out: list.reduce((s, r) => s + r.out, 0),
   }))
 })
 
+// "ค่าบริการ · หมอ รดา" → ชื่อรายการ + ชื่อหมอ (แยกบรรทัดให้ชื่อยาวไม่บีบตัวเลข)
+function splitTitle(title: string) {
+  const i = title.lastIndexOf(' · หมอ ')
+  return i < 0 ? { main: title, who: null as string | null } : { main: title.slice(0, i), who: title.slice(i + 7) }
+}
 const money = (n: number) => n.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const signed = (n: number) => (n < 0 ? `-${money(-n)}` : money(n))
 const shortDate = (d: string) => new Date(`${d}T12:00:00+07:00`).toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit', year: '2-digit', timeZone: 'Asia/Bangkok' })
@@ -137,26 +142,36 @@ function downloadPdf() {
 
         <!-- รายการตามวัน -->
         <section v-for="g in days" :key="g.date" class="mb-4 overflow-hidden rounded-[18px] border border-border bg-card" :aria-label="longDate(g.date)">
-          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 bg-muted/60 px-4 py-2.5 sm:px-5">
+          <header class="flex items-start justify-between gap-x-4 bg-muted/60 px-4 py-2.5 sm:px-5">
             <h2 class="m-0 text-[15px] font-semibold text-heading">{{ longDate(g.date) }}</h2>
-            <p class="num m-0 text-sm text-muted-foreground">
-              <span v-if="g.in" class="text-success-ink">+{{ money(g.in) }}</span>
-              <span v-if="g.in && g.out"> · </span>
-              <span v-if="g.out" class="text-danger-ink">−{{ money(g.out) }}</span>
+            <p class="num m-0 grid shrink-0 justify-items-end text-right text-sm leading-snug whitespace-nowrap text-muted-foreground">
+              <span>
+                <span v-if="g.in" class="text-success-ink">+{{ money(g.in) }}</span>
+                <span v-if="g.in && g.out"> · </span>
+                <span v-if="g.out" class="text-danger-ink">−{{ money(g.out) }}</span>
+              </span>
+              <span>ยอดสิ้นวัน <span class="font-medium text-heading">{{ signed(g.closing) }}</span></span>
             </p>
           </header>
           <ul class="m-0 grid list-none divide-y divide-border p-0">
-            <li v-for="(r, i) in g.list" :key="i" class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-0.5 px-4 py-3 sm:px-5">
-              <span class="font-medium text-heading">{{ r.title }}</span>
-              <span class="num grid text-right font-semibold">
-                <span v-if="r.in" class="text-success-ink">+{{ money(r.in) }}</span>
-                <span v-if="r.out" class="text-danger-ink">−{{ money(r.out) }}</span>
-              </span>
-              <span class="min-w-0 truncate text-sm text-muted-foreground">
-                <span class="num">{{ r.time ?? 'ทั้งวัน' }}</span><template v-if="allBranches && r.branch"> · {{ r.branch }}</template><template v-if="r.detail"> · {{ r.detail }}</template>
-                <span v-if="r.method" class="ml-1 rounded-full bg-muted px-2 py-0.5 text-[12px] font-medium text-heading">{{ r.method }}</span>
-              </span>
-              <span class="num text-right text-sm text-muted-foreground">คงเหลือ {{ signed(r.balance) }}</span>
+            <li v-for="(r, i) in g.list" :key="i" class="grid grid-cols-[3rem_minmax(0,1fr)_auto] gap-x-3 px-4 py-3 sm:grid-cols-[3rem_minmax(0,1fr)_auto_7rem] sm:px-5">
+              <span class="num pt-0.5 text-sm text-muted-foreground">{{ r.time ?? '' }}</span>
+              <div class="min-w-0">
+                <p class="m-0 font-medium leading-snug text-heading">{{ splitTitle(r.title).main }}</p>
+                <p class="m-0 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+                  <span v-if="splitTitle(r.title).who">หมอ {{ splitTitle(r.title).who }}</span>
+                  <PaymentMethodPills :method="r.method" />
+                  <span v-if="allBranches && branches.length > 1 && r.branch">{{ r.branch }}</span>
+                  <span v-if="r.detail">{{ r.detail }}</span>
+                </p>
+              </div>
+              <div class="num grid content-start justify-items-end text-right">
+                <span v-if="r.in" class="font-semibold text-success-ink">+{{ money(r.in) }}</span>
+                <span v-if="r.out" class="text-danger-ink" :class="r.in ? 'text-sm' : 'font-semibold'">
+                  <span v-if="r.in" class="mr-1 text-[12px] font-normal text-muted-foreground">ค่ามือ</span>−{{ money(r.out) }}
+                </span>
+              </div>
+              <span class="num hidden pt-0.5 text-right text-sm text-muted-foreground sm:block">{{ signed(r.balance) }}</span>
             </li>
           </ul>
         </section>

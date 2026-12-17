@@ -525,7 +525,7 @@ export interface TherapistPayDay {
   adjustments: number
   tips: number
   total: number
-  jobs: Array<{ time: string | null; service_name: string; minutes: number; fee: number; handover: boolean }>
+  jobs: Array<{ time: string | null; service_name: string; minutes: number; fee: number; handover: boolean; method?: string | null }>
 }
 
 export interface StaffDashboard {
