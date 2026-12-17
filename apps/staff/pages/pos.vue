@@ -651,7 +651,7 @@ async function submitWalkIn() {
             <p class="m-0 font-medium text-heading">เวลา <span class="num">{{ currentSlot?.time }}</span> เต็ม เลือกเวลาอื่น</p>
             <p v-for="r in currentSlot?.resources" :key="r.name" class="m-0 text-muted-foreground"><span class="num">{{ shortfallText(r) }}</span></p>
           </div>
-          <p v-else-if="!startsLoading" class="m-0 rounded-xl border border-dashed border-input px-4 py-6 text-center text-[15px] text-muted-foreground">
+          <p v-else-if="!startsLoading && !starts.length" class="m-0 rounded-xl border border-dashed border-input px-4 py-6 text-center text-[15px] text-muted-foreground">
             วันนี้ไม่มีเวลาว่างสำหรับบริการนี้แล้ว
           </p>
         </div>
