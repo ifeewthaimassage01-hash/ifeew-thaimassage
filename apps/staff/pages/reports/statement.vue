@@ -7,7 +7,7 @@ import { bangkokToday } from '@ifeew/shared'
 
 definePageMeta({ ownerOnly: true })
 
-interface StatementRow { date: string; time: string | null; branch: string | null; branch_code: string | null; title: string; detail: string | null; in: number; out: number }
+interface StatementRow { date: string; time: string | null; branch: string | null; branch_code: string | null; title: string; detail: string | null; method: string | null; in: number; out: number }
 interface Statement {
   company: { name: string; legal_name: string | null; tax_id: string | null } | null
   branch: { name: string; code: string; address: string | null; phone: string | null } | null
@@ -154,6 +154,7 @@ function downloadPdf() {
               </span>
               <span class="min-w-0 truncate text-sm text-muted-foreground">
                 <span class="num">{{ r.time ?? 'ทั้งวัน' }}</span><template v-if="allBranches && r.branch"> · {{ r.branch }}</template><template v-if="r.detail"> · {{ r.detail }}</template>
+                <span v-if="r.method" class="ml-1 rounded-full bg-muted px-2 py-0.5 text-[12px] font-medium text-heading">{{ r.method }}</span>
               </span>
               <span class="num text-right text-sm text-muted-foreground">คงเหลือ {{ signed(r.balance) }}</span>
             </li>
@@ -222,6 +223,7 @@ function downloadPdf() {
               </td>
               <td>
                 {{ r.title }}
+                <span v-if="r.method" class="sd-detail">จ่ายด้วย: {{ r.method }}</span>
                 <span v-if="r.detail" class="sd-detail">{{ r.detail }}</span>
               </td>
               <td class="r sd-num sd-out">{{ r.out ? money(r.out) : '' }}</td>
