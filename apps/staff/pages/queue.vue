@@ -55,7 +55,10 @@ const mergeTargets = (r: Row) =>
       && !paidOrders.value.has(o.order_id) && activeItems(o).length,
   )
 // ย้ายได้: ออเดอร์ของวันนี้ที่ยังเปิด ไม่ได้มาจากการจอง และมีกลุ่มอื่นให้ไปรวม
-const canMerge = (r: Row) => r.order.status === 'OPEN' && !r.order.booking_id && !isCarried(r) && mergeTargets(r).length > 0
+// ฝั่งที่กดได้: คิวที่ยังไม่เสร็จ หรือคิวที่นวดเสร็จแล้วแต่ยังไม่รับเงิน (ไปรวมกับกลุ่มที่กำลังนวดได้)
+const canMerge = (r: Row) =>
+  !r.order.booking_id && !isCarried(r) && mergeTargets(r).length > 0
+  && (r.queue_status === 'COMPLETED' ? awaitingPayment(r) : r.order.status === 'OPEN')
 const mergeDialog = ref(false)
 const mergeRow = ref<Row | null>(null)
 const mergePicked = ref<string[]>([]) // เลือกได้หลายกลุ่ม แล้วรวมกับกลุ่มของคิวนี้ในครั้งเดียว
@@ -775,7 +778,7 @@ async function submitClock(pin: string) {
                   <DropdownMenuItem @select="openExtend(r)">เพิ่มบริการ</DropdownMenuItem>
                 </template>
                 <DropdownMenuItem v-if="canUndoComplete(r)" @select="openUndo(r)">ย้อนเป็นกำลังนวด</DropdownMenuItem>
-                <DropdownMenuItem v-if="canMerge(r) && r.queue_status !== 'COMPLETED'" @select="openMerge(r)">
+                <DropdownMenuItem v-if="canMerge(r)" @select="openMerge(r)">
                   <Users /> รวมกับกลุ่มอื่น
                 </DropdownMenuItem>
                 <DropdownMenuItem
