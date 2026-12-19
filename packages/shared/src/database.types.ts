@@ -1219,6 +1219,7 @@ export type Database = {
       queue_cancel: { Args: { p_queue_id: string; p_reason: string }; Returns: Json }
       pos_board: { Args: { p_branch_id: string; p_date?: string | null }; Returns: Json }
       pos_merge_orders: { Args: { p_source_order_id: string; p_target_order_id: string }; Returns: Json }
+      pos_merge_orders_many: { Args: { p_order_ids: string[] }; Returns: Json }
       push_subscribe: {
         Args: { p_company_id: string; p_branch_id: string | null; p_endpoint: string; p_p256dh: string; p_auth: string }
         Returns: undefined

@@ -5,11 +5,13 @@
 //   แท็บ ตารางเข้างาน : เวลาเช็คชื่อรายวัน (components/AttendanceGrid.vue)
 //   แท็บ ประกันมือ    : ตั้งยอดประกัน/ให้-ไม่ให้รายวัน (components/GuaranteePanel.vue)
 //   ตัวเลือกเดือน + สาขา ใช้ร่วมกันทุกแท็บ
-import { ChevronRight } from '@lucide/vue'
+import { ChevronLeft, ChevronRight } from '@lucide/vue'
 import {
+  addDays,
   bangkokToday,
   formatBaht,
   formatDuration,
+  tipMethodText,
   type AttendanceRow,
   type TherapistPayDay,
   type TherapistSummaryRow,
@@ -56,6 +58,11 @@ async function loadDay() {
   }
 }
 watch([dayDate, branchId, () => company.value?.company_id, tab], () => { if (tab.value === 'daily') loadDay() }, { immediate: true })
+// ปุ่มซ้าย/ขวา: ดูวันก่อนหน้า/วันถัดไป (ไม่เลยวันนี้)
+function shiftDay(delta: number) {
+  const next = addDays(dayDate.value || today, delta)
+  if (next <= today) dayDate.value = next
+}
 const dayPeople = computed(() =>
   (dayRows.value ?? [])
     .map((r) => ({ ...r, pay: Number(r.fee_estimate) + Number(r.guarantee) + Number(r.adjustments) + Number(r.tips) }))
@@ -214,7 +221,11 @@ const dayLabel = (d: string) =>
         class="w-full sm:w-auto"
       />
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <TextField v-if="tab === 'daily'" v-model="dayDate" type="date" aria-label="วันที่" :max="today" class="w-full sm:w-56" />
+        <div v-if="tab === 'daily'" class="flex w-full items-center gap-2 sm:w-auto">
+          <Button variant="outline" size="icon" aria-label="วันก่อนหน้า" @click="shiftDay(-1)"><ChevronLeft /></Button>
+          <TextField v-model="dayDate" type="date" aria-label="วันที่" :max="today" class="min-w-0 flex-1 sm:w-48 sm:flex-none" />
+          <Button variant="outline" size="icon" aria-label="วันถัดไป" :disabled="dayDate >= today" @click="shiftDay(1)"><ChevronRight /></Button>
+        </div>
         <MonthSwitcher v-else v-model="month" class="w-full sm:w-auto" />
         <SelectField v-if="branches.length > 1" v-model="branchId" :items="branchItems" aria-label="สาขา" class="w-full sm:w-56" />
       </div>
@@ -327,7 +338,7 @@ const dayLabel = (d: string) =>
               <span v-if="Number(p.fee_estimate)">ค่ามือ <span class="num text-foreground">{{ formatBaht(Number(p.fee_estimate)) }}</span></span>
               <span v-if="Number(p.guarantee)">ประกันมือ <span class="num text-foreground">{{ formatBaht(Number(p.guarantee)) }}</span></span>
               <span v-if="Number(p.adjustments)">ปรับ <span class="num" :class="Number(p.adjustments) < 0 ? 'text-danger-ink' : 'text-foreground'">{{ formatBaht(Number(p.adjustments)) }}</span></span>
-              <span v-if="Number(p.tips)">ทิป <span class="num text-foreground">{{ formatBaht(Number(p.tips)) }}</span></span>
+              <span v-if="Number(p.tips)">ทิป <span class="num text-foreground">{{ formatBaht(Number(p.tips)) }}</span><template v-if="tipMethodText(p)"> ({{ tipMethodText(p) }})</template></span>
             </span>
           </li>
         </ul>

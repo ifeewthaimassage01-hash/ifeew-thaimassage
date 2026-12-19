@@ -4,7 +4,7 @@
 //   ช่องละคน (grid แบบเดียวกับเตียงและอุปกรณ์): ชื่อ · ค่าแรงตัวใหญ่ · งาน/ค่ามือ/ประกันมือ/ทิป เฉพาะที่มี
 //   ข้อมูลจาก therapist_work_summary (migration 073/075)
 import { ChevronRight } from '@lucide/vue'
-import { bangkokToday, formatBaht, type TherapistSummaryRow } from '@ifeew/shared'
+import { bangkokToday, formatBaht, tipMethodText, type TherapistSummaryRow } from '@ifeew/shared'
 
 const props = defineProps<{ branchId: string; tick?: number }>()
 const supabase = useSupabaseClient()
@@ -120,6 +120,7 @@ function mobileParts(r: TherapistSummaryRow) {
             <dt class="text-muted-foreground">{{ m.label }}</dt><dd class="num m-0 text-foreground">{{ m.value }}</dd>
           </div>
         </dl>
+        <p v-if="tipMethodText(r)" class="m-0 text-xs text-muted-foreground">ทิป: {{ tipMethodText(r) }}</p>
       </li>
     </ul>
     <NuxtLink

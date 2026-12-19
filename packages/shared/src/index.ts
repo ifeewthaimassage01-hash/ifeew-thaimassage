@@ -510,8 +510,21 @@ export interface TherapistSummaryRow {
   /** รายการปรับ (+/−) */
   adjustments: number
   tips: number
+  /** ทิปแยกตามวิธีจ่าย (migration 096) · tips = tips_cash + tips_transfer */
+  tips_cash?: number
+  tips_transfer?: number
   /** ค่าแรงรวม = ค่ามือ + ประกันมือ + ปรับ + ทิป */
   pay_total: number
+}
+
+/** ข้อความแยกทิปตามวิธีจ่าย เช่น "โอน ฿40 · เงินสด ฿100" (ว่างถ้าไม่มีข้อมูลแยก) */
+export function tipMethodText(r: { tips_cash?: number | string; tips_transfer?: number | string }): string {
+  const cash = Number(r.tips_cash) || 0
+  const transfer = Number(r.tips_transfer) || 0
+  const parts: string[] = []
+  if (transfer > 0) parts.push(`โอน ${formatBaht(transfer)}`)
+  if (cash > 0) parts.push(`เงินสด ${formatBaht(cash)}`)
+  return parts.join(' · ')
 }
 
 /** ค่าแรงรายวันของหมอหนึ่งคน (therapist_pay_daily) */

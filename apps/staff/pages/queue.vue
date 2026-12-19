@@ -48,22 +48,34 @@ function groupLabel(o: PosOrder) {
     ? `คิว ${formatQueueNumber(nums[0]!)}`
     : `คิว ${formatQueueNumber(nums[0]!)}–${formatQueueNumber(nums[nums.length - 1]!)} (${nums.length} คน)`
 }
+// ปลายทาง: กลุ่มของวันนี้ที่ยังเปิดอยู่หรือนวดเสร็จแล้ว แต่ยังไม่รับเงิน (บิลที่ออกไว้แต่ยังไม่จ่ายจะถูกยกเลิกและออกใหม่ตอนรับเงิน)
 const mergeTargets = (r: Row) =>
-  (board.value?.orders ?? []).filter((o) => o.order_id !== r.order.order_id && o.status === 'OPEN' && activeItems(o).length)
+  (board.value?.orders ?? []).filter(
+    (o) => o.order_id !== r.order.order_id && (o.status === 'OPEN' || o.status === 'COMPLETED')
+      && !paidOrders.value.has(o.order_id) && activeItems(o).length,
+  )
 // ย้ายได้: ออเดอร์ของวันนี้ที่ยังเปิด ไม่ได้มาจากการจอง และมีกลุ่มอื่นให้ไปรวม
 const canMerge = (r: Row) => r.order.status === 'OPEN' && !r.order.booking_id && !isCarried(r) && mergeTargets(r).length > 0
 const mergeDialog = ref(false)
 const mergeRow = ref<Row | null>(null)
+const mergePicked = ref<string[]>([]) // เลือกได้หลายกลุ่ม แล้วรวมกับกลุ่มของคิวนี้ในครั้งเดียว
 function openMerge(r: Row) {
   mergeRow.value = r
+  mergePicked.value = []
   mergeDialog.value = true
 }
-async function merge(r: Row, target: PosOrder) {
+function toggleMerge(orderId: string) {
+  mergePicked.value = mergePicked.value.includes(orderId)
+    ? mergePicked.value.filter((x) => x !== orderId)
+    : [...mergePicked.value, orderId]
+}
+async function merge(r: Row) {
+  if (!mergePicked.value.length) return
   busy.value = r.queue_id
   try {
-    await must(supabase.rpc('pos_merge_orders', { p_source_order_id: r.order.order_id, p_target_order_id: target.order_id }))
+    await must(supabase.rpc('pos_merge_orders_many', { p_order_ids: [r.order.order_id, ...mergePicked.value] }))
     mergeDialog.value = false
-    ok(`ย้ายคิว ${formatQueueNumber(r.queue_number)} ไปรวมกับ${groupLabel(target)}แล้ว`)
+    ok(`รวม ${mergePicked.value.length + 1} กลุ่มเป็นกลุ่มเดียวแล้ว`)
     await load()
   } catch (e) {
     fail(e)
@@ -266,7 +278,7 @@ function openPast() {
 const hasMore = (r: Row) =>
   r.queue_status === 'IN_SERVICE' ||
   ['WAITING', 'CALLED', 'ACCEPTED'].includes(r.queue_status) ||
-  (r.queue_status === 'COMPLETED' && withinUndo(r.completed_at)) ||
+  (r.queue_status === 'COMPLETED' && canUndoComplete(r)) ||
   awaitingPayment(r)
 
 function minutesLeft(r: Row): number | null {
@@ -276,6 +288,9 @@ function minutesLeft(r: Row): number | null {
 
 const isOverdue = (r: Row) => (minutesLeft(r) ?? 0) < -QUEUE_OVERDUE_MINUTES
 const withinUndo = (iso: string | null) => !!iso && now.value - new Date(iso).getTime() < QUEUE_UNDO_MINUTES * 60_000
+// ย้อนจบ: พนักงานภายใน 15 นาที · เจ้าของร้านตลอดวัน ถ้ายังไม่รับเงิน (บิลที่รับเงินแล้วต้องยกเลิกบิลก่อน)
+const canUndoComplete = (r: Row) =>
+  r.queue_status === 'COMPLETED' && (withinUndo(r.completed_at) || (isOwner.value && !isCarried(r) && awaitingPayment(r)))
 const queueNo = (id: string | null) => {
   const r = rows.value.find((x) => x.queue_id === id)
   return r ? formatQueueNumber(r.queue_number) : ''
@@ -759,7 +774,7 @@ async function submitClock(pin: string) {
                   <DropdownMenuItem @select="openAddTime(r)">เปลี่ยนเวลา</DropdownMenuItem>
                   <DropdownMenuItem @select="openExtend(r)">เพิ่มบริการ</DropdownMenuItem>
                 </template>
-                <DropdownMenuItem v-if="r.queue_status === 'COMPLETED' && withinUndo(r.completed_at)" @select="openUndo(r)">ย้อนกลับ (ยังไม่เสร็จ)</DropdownMenuItem>
+                <DropdownMenuItem v-if="canUndoComplete(r)" @select="openUndo(r)">ย้อนเป็นกำลังนวด</DropdownMenuItem>
                 <DropdownMenuItem v-if="canMerge(r) && r.queue_status !== 'COMPLETED'" @select="openMerge(r)">
                   <Users /> รวมกับกลุ่มอื่น
                 </DropdownMenuItem>
@@ -873,7 +888,7 @@ async function submitClock(pin: string) {
         <DialogHeader>
           <DialogTitle>รวมกับกลุ่มอื่น</DialogTitle>
           <DialogDescription v-if="mergeRow">
-            ย้าย{{ groupLabel(mergeRow.order) }} ไปอยู่กลุ่มเดียวกับ… (ตอนรับเงินจะรวมเป็นบิลเดียว · เลขคิวไม่เปลี่ยน)
+            รวม{{ groupLabel(mergeRow.order) }} กับกลุ่มที่เลือก (เลือกได้หลายกลุ่ม · ตอนรับเงินจะรวมเป็นบิลเดียว · เลขคิวไม่เปลี่ยน)
           </DialogDescription>
         </DialogHeader>
         <div v-if="mergeRow" class="-mx-6 grid content-start gap-2 overflow-y-auto px-6">
@@ -881,20 +896,29 @@ async function submitClock(pin: string) {
             v-for="o in mergeTargets(mergeRow)"
             :key="o.order_id"
             type="button"
-            class="flex items-center justify-between gap-3 rounded-lg border border-border px-4 py-3 text-left transition-colors hover:border-primary hover:bg-secondary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50"
+            role="checkbox"
+            :aria-checked="mergePicked.includes(o.order_id)"
+            class="flex items-center justify-between gap-3 rounded-lg border px-4 py-3 text-left transition-colors hover:border-primary hover:bg-secondary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50"
+            :class="mergePicked.includes(o.order_id) ? 'border-primary bg-secondary' : 'border-border'"
             :disabled="!!busy"
-            @click="merge(mergeRow, o)"
+            @click="toggleMerge(o.order_id)"
           >
             <span class="min-w-0">
               <span class="block font-medium text-heading">{{ groupLabel(o) }}</span>
               <span class="block truncate text-sm text-muted-foreground">
-                {{ o.customer_name ?? 'ลูกค้าทั่วไป' }} · {{ o.items.filter((i) => i.queue_status !== 'CANCELLED').map((i) => i.service_name).join(', ') }}
+                {{ o.status === 'COMPLETED' ? 'นวดเสร็จแล้ว · ' : '' }}{{ o.customer_name ?? 'ลูกค้าทั่วไป' }} · {{ o.items.filter((i) => i.queue_status !== 'CANCELLED').map((i) => i.service_name).join(', ') }}
               </span>
             </span>
-            <Users class="size-5 shrink-0 text-brand-accent" />
+            <Check v-if="mergePicked.includes(o.order_id)" class="size-5 shrink-0 text-primary" />
+            <Users v-else class="size-5 shrink-0 text-brand-accent" />
           </button>
         </div>
-        <DialogFooter><Button variant="outline" @click="mergeDialog = false">ยกเลิก</Button></DialogFooter>
+        <DialogFooter class="gap-2">
+          <Button variant="outline" @click="mergeDialog = false">ยกเลิก</Button>
+          <Button :disabled="!mergePicked.length || !!busy" @click="mergeRow && merge(mergeRow)">
+            <template v-if="mergePicked.length">รวม {{ mergePicked.length + 1 }} กลุ่ม</template><template v-else>รวมกลุ่ม</template>
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
 
@@ -973,7 +997,8 @@ async function submitClock(pin: string) {
         <DialogHeader>
           <DialogTitle>{{ undoKind === 'complete' ? 'ย้อนจบบริการ' : 'ย้อนเริ่มบริการ' }} คิว <span class="num">{{ undoRow ? formatQueueNumber(undoRow.queue_number) : '' }}</span></DialogTitle>
           <DialogDescription>
-            {{ undoKind === 'complete' ? 'คิวจะกลับมาเป็นกำลังให้บริการ และจองเตียงกลับ' : 'คิวจะกลับเป็นหมอรับแล้ว (ยังไม่เริ่ม)' }} · ทำได้ภายใน {{ QUEUE_UNDO_MINUTES }} นาที
+            <template v-if="undoKind === 'complete'">คิวจะกลับมาเป็นกำลังนวด และจองเตียงกลับ · บิลที่ออกไว้แต่ยังไม่จ่ายจะถูกยกเลิก (ออกใหม่ตอนรับเงิน) · {{ isOwner ? 'เจ้าของร้านย้อนได้ตลอดวัน' : `พนักงานย้อนได้ภายใน ${QUEUE_UNDO_MINUTES} นาที` }}</template>
+            <template v-else>คิวจะกลับเป็นหมอรับแล้ว (ยังไม่เริ่ม) · ทำได้ภายใน {{ QUEUE_UNDO_MINUTES }} นาที</template>
           </DialogDescription>
         </DialogHeader>
         <form class="grid gap-4" @submit.prevent="submitUndo">
