@@ -123,6 +123,8 @@ const slipDialog = ref(false)
 const slipRow = ref<StaffBookingRow | null>(null)
 const slipDeposit = ref<StaffBookingDeposit | null>(null)
 const slipUrl = ref<string | null>(null)
+// เปิดรูปสลิปไม่ได้ = ตรวจยอดไม่ได้ → แจ้งและกันการอนุมัติ (ปฏิเสธยังทำได้)
+const slipError = ref<string | null>(null)
 const reviewNote = ref('')
 const saving = ref(false)
 
@@ -131,10 +133,12 @@ async function openSlip(r: StaffBookingRow, d: StaffBookingDeposit) {
   slipDeposit.value = d
   reviewNote.value = ''
   slipUrl.value = null
+  slipError.value = null
   slipDialog.value = true
   if (d.slip_path) {
-    const { data } = await supabase.storage.from('booking-slips').createSignedUrl(d.slip_path, 600)
+    const { data, error } = await supabase.storage.from('booking-slips').createSignedUrl(d.slip_path, 600)
     slipUrl.value = data?.signedUrl ?? null
+    if (error || !data?.signedUrl) slipError.value = 'เปิดรูปสลิปไม่สำเร็จ · ปิดแล้วเปิดใหม่ หรืออนุมัติไม่ได้จนกว่าจะเห็นสลิป'
   }
 }
 
@@ -432,6 +436,7 @@ async function submitCreate() {
           <DialogDescription>ตรวจยอดเงินเข้าบัญชีของสาขาจริงก่อนอนุมัติ</DialogDescription>
         </DialogHeader>
         <div v-if="slipDeposit" class="-mx-6 grid gap-4 overflow-y-auto px-6">
+          <Alert v-if="slipError" variant="destructive"><AlertDescription>{{ slipError }}</AlertDescription></Alert>
           <img v-if="slipUrl" :src="slipUrl" alt="สลิปการโอนมัดจำ" class="mx-auto max-h-[45vh] rounded-lg border border-border">
           <dl class="m-0 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[15px]">
             <dt class="text-muted-foreground">ยอดมัดจำ</dt><dd class="num m-0 text-heading">{{ formatBaht(Number(slipDeposit.amount)) }}</dd>
@@ -446,7 +451,7 @@ async function submitCreate() {
         <DialogFooter class="gap-2">
           <template v-if="slipDeposit?.status === 'PENDING_REVIEW'">
             <Button variant="outline" class="text-danger-ink" :disabled="saving" @click="review(false)">ปฏิเสธ</Button>
-            <Button :disabled="saving" @click="review(true)">อนุมัติ</Button>
+            <Button :disabled="saving || !!slipError" @click="review(true)">อนุมัติ</Button>
           </template>
           <Button v-else variant="outline" @click="slipDialog = false">ปิด</Button>
         </DialogFooter>

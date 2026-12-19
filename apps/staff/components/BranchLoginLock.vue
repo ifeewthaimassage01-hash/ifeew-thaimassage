@@ -15,8 +15,15 @@ const saving = ref(false)
 const locating = ref(false)
 const message = ref<{ type: 'success' | 'error'; text: string } | null>(null)
 
+// โหลดไม่สำเร็จ → ฟอร์มจะขึ้นค่าเริ่มต้น (ปิดล็อก) ถ้ากดบันทึกจะทับค่าที่ตั้งไว้จริง จึงกันการบันทึกจนกว่าจะโหลดได้
+const loadError = ref<string | null>(null)
 async function load() {
-  const { data } = await supabase.from('branch_login_locks').select('*').eq('branch_id', props.branchId).maybeSingle()
+  const { data, error } = await supabase.from('branch_login_locks').select('*').eq('branch_id', props.branchId).maybeSingle()
+  if (error) {
+    loadError.value = errorText(error, 'โหลดการตั้งค่าล็อกพื้นที่ไม่สำเร็จ')
+    return
+  }
+  loadError.value = null
   Object.assign(form, {
     enabled: data?.enabled ?? false,
     lat: data?.latitude ?? '',
@@ -50,6 +57,7 @@ function useCurrentLocation() {
 }
 
 async function save() {
+  if (loadError.value) return
   const lat = form.lat === '' ? null : Number(form.lat)
   const lng = form.lng === '' ? null : Number(form.lng)
   if ((lat === null) !== (lng === null) || (lat !== null && (!Number.isFinite(lat) || !Number.isFinite(lng!) || Math.abs(lat) > 90 || Math.abs(lng!) > 180))) {
@@ -88,6 +96,12 @@ async function save() {
   >
     <form class="@container grid gap-5" @submit.prevent="save">
       <MessageAlert :message="message" @close="message = null" />
+      <Alert v-if="loadError" variant="destructive">
+        <AlertDescription class="flex flex-wrap items-center justify-between gap-2">
+          <span>{{ loadError }} — ยังบันทึกไม่ได้ เพื่อไม่ให้ทับค่าที่ตั้งไว้</span>
+          <Button type="button" size="sm" variant="outline" @click="load">ลองใหม่</Button>
+        </AlertDescription>
+      </Alert>
       <SwitchField v-model="form.enabled" label="เปิดล็อกพื้นที่" hint="มีผลตอนเข้าระบบครั้งถัดไป · คนที่เข้าอยู่แล้วใช้งานต่อได้จนออกจากระบบ (ตี 3)" />
 
       <div class="grid gap-2">
@@ -104,7 +118,7 @@ async function save() {
       </div>
 
       <div class="flex justify-end">
-        <Button type="submit" :disabled="saving">{{ saving ? 'กำลังบันทึก…' : 'บันทึก' }}</Button>
+        <Button type="submit" :disabled="saving || !!loadError">{{ saving ? 'กำลังบันทึก…' : 'บันทึก' }}</Button>
       </div>
     </form>
   </component>

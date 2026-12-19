@@ -194,10 +194,17 @@ let payKey = newIdempotencyKey()
 // ทิป: หมอที่ทำงานในบิลนี้ แต่ละคนใส่ยอดของตัวเอง (ว่าง/0 = ไม่ได้ทิป)
 const therapists = ref<Array<{ employee_id: string; nickname: string; services: string | null }>>([])
 const tipInput = reactive<Record<string, string | number>>({})
+// โหลดรายชื่อหมอไม่สำเร็จ = ไม่รู้ว่าจะใส่ทิปให้ใคร → แจ้งและกันไม่ให้รับเงิน (ไม่งั้นกล่องทิปหายเงียบ ๆ แล้วทิปไม่ถูกบันทึก)
+const therapistsError = ref<string | null>(null)
 async function loadTherapists() {
   if (!invoice.value) return
-  const { data } = await supabase.rpc('pos_invoice_therapists', { p_invoice_id: invoice.value.invoice_id })
-  therapists.value = (data ?? []) as unknown as typeof therapists.value
+  try {
+    therapists.value = (await must(supabase.rpc('pos_invoice_therapists', { p_invoice_id: invoice.value.invoice_id }))) as unknown as typeof therapists.value
+    therapistsError.value = null
+  } catch (e) {
+    therapists.value = []
+    therapistsError.value = errorText(e, 'โหลดรายชื่อหมอไม่สำเร็จ')
+  }
 }
 watch(() => invoice.value?.invoice_id, loadTherapists)
 const tips = computed(() =>
@@ -241,7 +248,7 @@ async function onSlipSelected(e: Event) {
 }
 
 const canPay = computed(() => {
-  if (!payable.value || !(amount.value > 0) || tipBad.value) return false
+  if (!payable.value || !(amount.value > 0) || tipBad.value || therapistsError.value) return false
   if (method.value === 'CASH') return true
   // โอน/QR: ต้องแนบสลิปก่อน (ไม่ตรวจสลิปอัตโนมัติ)
   return !!slip.value && slip.value.outcome !== 'REJECTED'
@@ -463,6 +470,13 @@ async function submitRefund() {
             <component :is="m.icon" class="size-5" /> {{ m.label }}
           </button>
         </div>
+
+        <Alert v-if="therapistsError" variant="destructive">
+          <AlertDescription class="flex flex-wrap items-center justify-between gap-2">
+            <span>{{ therapistsError }} — ยังรับเงินไม่ได้ เพราะใส่ทิปไม่ได้</span>
+            <Button type="button" size="sm" variant="outline" @click="loadTherapists">ลองใหม่</Button>
+          </AlertDescription>
+        </Alert>
 
         <!-- ทิป: แยกรายหมอ (ให้หลายคนในบิลเดียวได้) -->
         <fieldset v-if="therapists.length" class="m-0 grid gap-2 rounded-lg border border-border p-3">

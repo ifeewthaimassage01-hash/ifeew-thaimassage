@@ -155,10 +155,16 @@ const newIds = computed(() => new Set(String(route.query.new ?? '').split(',').f
 
 // การเก็บเงินอยู่ที่หน้านี้ (เลิกใช้หน้าชำระเงินแยก): นวดเสร็จแต่บิลยังไม่ PAID = "รอชำระเงิน" ค้างในคอลัมน์กำลังให้บริการ
 const finance = ref<FinanceBoard | null>(null)
+// โหลดไม่สำเร็จ → ไม่รู้ว่าใครจ่ายแล้ว (ทุกคิวที่เสร็จจะดูเหมือนรอชำระ) จึงต้องแจ้ง และคงข้อมูลเดิมไว้แทนการล้างทิ้ง
+const financeError = ref<string | null>(null)
 async function loadFinance() {
   if (!activeBranch.value) return
-  const { data } = await supabase.rpc('pos_finance_board', { p_branch_id: activeBranch.value.branch_id })
-  finance.value = (data ?? null) as unknown as FinanceBoard | null
+  try {
+    finance.value = (await must(supabase.rpc('pos_finance_board', { p_branch_id: activeBranch.value.branch_id }))) as unknown as FinanceBoard | null
+    financeError.value = null
+  } catch (e) {
+    financeError.value = errorText(e, 'โหลดสถานะการเงินไม่สำเร็จ')
+  }
 }
 watch(() => [board.value, activeBranch.value?.branch_id], loadFinance, { immediate: true })
 const paidOrders = computed(() => new Set((finance.value?.invoices ?? []).filter((i) => i.status === 'PAID').map((i) => i.service_order_id)))
@@ -354,10 +360,13 @@ watch(callKind, (kind) => {
 })
 // ค่าน้ำมันต่อครั้ง: เจ้าของร้านตั้งที่ “ตั้งค่าบริษัท” (company_settings.freelance_fuel_amount)
 const fuelSetting = ref(0)
+// โหลดไม่สำเร็จ ≠ เจ้าของร้านยังไม่ได้ตั้ง: ต้องบอก ไม่งั้นช่องค่าน้ำมันเทาและหมอวิ่งไม่ได้ค่าน้ำมันโดยไม่รู้สาเหตุ
+const fuelError = ref(false)
 async function loadFuelSetting() {
   if (!company.value) return
-  const { data } = await supabase.from('company_settings').select('freelance_fuel_amount').eq('company_id', company.value.company_id).maybeSingle()
-  fuelSetting.value = Number(data?.freelance_fuel_amount ?? 0)
+  const { data, error } = await supabase.from('company_settings').select('freelance_fuel_amount').eq('company_id', company.value.company_id).maybeSingle()
+  fuelError.value = !!error
+  if (!error) fuelSetting.value = Number(data?.freelance_fuel_amount ?? 0)
 }
 const isHandover = computed(() => callRow.value?.queue_status === 'IN_SERVICE')
 
@@ -651,6 +660,9 @@ async function submitClock(pin: string) {
     </PageHeader>
 
     <MessageAlert :message="message" class="mb-4" @close="message = null" />
+    <Alert v-if="financeError" variant="warning" class="mb-4">
+      <AlertDescription>{{ financeError }} — สถานะ “จ่ายแล้ว/รอชำระเงิน” ของคิวอาจไม่ตรง รีเฟรชหน้านี้อีกครั้ง</AlertDescription>
+    </Alert>
     <Alert v-if="error" variant="destructive" class="mb-4"><AlertDescription>{{ error }}</AlertDescription></Alert>
     <Alert v-if="carriedError" variant="destructive" class="mb-4"><AlertDescription>{{ carriedError }}</AlertDescription></Alert>
     <Alert v-if="carried.length" variant="warning" class="mb-4"><AlertDescription>มีคิวค้างจากวันก่อน · คิวที่นวดแล้วกด “นวดเสร็จแล้ว” แล้วรับเงิน · คิวที่ยังไม่เริ่มนวดให้ “ยกเลิกคิว” ในเมนู ⋮</AlertDescription></Alert>
@@ -959,7 +971,8 @@ async function submitClock(pin: string) {
                 :label="fuelSetting > 0 ? `มีค่าน้ำมัน ${formatBaht(fuelSetting)}` : 'มีค่าน้ำมัน'"
               />
               <p class="m-0 pl-7 text-sm text-muted-foreground">
-                <template v-if="fuelSetting > 0">บันทึกเป็นรายจ่ายของร้าน (ค่าน้ำมันหมอวิ่ง)</template>
+                <template v-if="fuelError"><span class="text-danger-ink">โหลดค่าน้ำมันไม่สำเร็จ ปิดแล้วเปิดหน้าต่างนี้ใหม่ก่อนเริ่มบริการ</span></template>
+                <template v-else-if="fuelSetting > 0">บันทึกเป็นรายจ่ายของร้าน (ค่าน้ำมันหมอวิ่ง)</template>
                 <template v-else>เจ้าของร้านยังไม่ได้ตั้งค่าน้ำมันหมอวิ่ง (เมนู “ตั้งค่าบริษัท”)</template>
               </p>
             </div>

@@ -243,10 +243,13 @@ function chooseTherapist(idx: number, kind: Assign['kind'], employeeId: string |
   if (kind !== 'freelance') a.fuel = false
 }
 const assignsReady = computed(() => assigns.value.every((a) => a.kind !== 'freelance' || a.name.trim().length > 0))
+// โหลดไม่สำเร็จ ≠ ยังไม่ได้ตั้งค่า: ต้องบอก ไม่งั้นช่องค่าน้ำมันหมอวิ่งหายเงียบ ๆ
+const fuelError = ref(false)
 async function loadFuelSetting() {
   if (!company.value) return
-  const { data } = await supabase.from('company_settings').select('freelance_fuel_amount').eq('company_id', company.value.company_id).maybeSingle()
-  fuelSetting.value = Number(data?.freelance_fuel_amount ?? 0)
+  const { data, error } = await supabase.from('company_settings').select('freelance_fuel_amount').eq('company_id', company.value.company_id).maybeSingle()
+  fuelError.value = !!error
+  if (!error) fuelSetting.value = Number(data?.freelance_fuel_amount ?? 0)
 }
 async function goToTherapist() {
   if (!startAt.value) return
@@ -628,6 +631,7 @@ async function submitWalkIn() {
               :label="`มีค่าน้ำมัน ${formatBaht(fuelSetting)}`"
               class="sm:pb-2.5"
             />
+            <p v-else-if="fuelError" class="m-0 text-sm text-danger-ink sm:pb-2.5">โหลดค่าน้ำมันไม่สำเร็จ กลับไปขั้นก่อนหน้าแล้วเข้ามาใหม่</p>
           </div>
         </section>
       </template>

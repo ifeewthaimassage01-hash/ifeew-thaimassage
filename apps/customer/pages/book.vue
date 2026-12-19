@@ -308,9 +308,6 @@ async function submit() {
       idempotency_key: idempotencyKey,
       line_id_token: line.user.value ? await line.idToken() : null,
     })
-    // เก็บลิงก์ไว้ในเครื่องนี้ ให้ Guest กลับมาดูได้
-    const saved = JSON.parse(localStorage.getItem('ifeew.guest_bookings') ?? '[]') as string[]
-    localStorage.setItem('ifeew.guest_bookings', JSON.stringify([view.tracking_token, ...saved].slice(0, 10)))
     line.mine.value = null // ให้ "การจองของฉัน" โหลดใหม่
     await navigateTo(`/t/${view.tracking_token}`)
   } catch (e) {
