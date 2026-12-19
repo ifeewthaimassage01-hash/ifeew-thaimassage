@@ -48,17 +48,18 @@ function groupLabel(o: PosOrder) {
     ? `คิว ${formatQueueNumber(nums[0]!)}`
     : `คิว ${formatQueueNumber(nums[0]!)}–${formatQueueNumber(nums[nums.length - 1]!)} (${nums.length} คน)`
 }
-// ปลายทาง: กลุ่มของวันนี้ที่ยังเปิดอยู่หรือนวดเสร็จแล้ว แต่ยังไม่รับเงิน (บิลที่ออกไว้แต่ยังไม่จ่ายจะถูกยกเลิกและออกใหม่ตอนรับเงิน)
+// ปลายทาง: กลุ่มของวันนี้ที่ยังเปิดอยู่ หรือนวดเสร็จแล้ว (จ่ายแล้วก็ได้ — เงินที่จ่ายแล้วย้ายไปเป็นการชำระครั้งแรกของบิลรวม)
+//   ถ้าคิวที่กดนวดเสร็จแล้ว ต้องรวมกับกลุ่มที่ยังมีคนนวดอยู่ (รวมกลุ่มที่เสร็จหมดแล้วเข้าด้วยกันไม่มีประโยชน์)
 const mergeTargets = (r: Row) =>
   (board.value?.orders ?? []).filter(
-    (o) => o.order_id !== r.order.order_id && (o.status === 'OPEN' || o.status === 'COMPLETED')
-      && !paidOrders.value.has(o.order_id) && activeItems(o).length,
+    (o) => o.order_id !== r.order.order_id && activeItems(o).length
+      && (r.queue_status === 'COMPLETED' ? o.status === 'OPEN' : o.status === 'OPEN' || o.status === 'COMPLETED'),
   )
 // ย้ายได้: ออเดอร์ของวันนี้ที่ยังเปิด ไม่ได้มาจากการจอง และมีกลุ่มอื่นให้ไปรวม
-// ฝั่งที่กดได้: คิวที่ยังไม่เสร็จ หรือคิวที่นวดเสร็จแล้วแต่ยังไม่รับเงิน (ไปรวมกับกลุ่มที่กำลังนวดได้)
+// ฝั่งที่กดได้: คิวที่ยังไม่เสร็จ หรือคิวที่นวดเสร็จแล้ว (จ่ายแล้วหรือยัง) เพื่อไปรวมกับกลุ่มที่กำลังนวด
 const canMerge = (r: Row) =>
-  !r.order.booking_id && !isCarried(r) && mergeTargets(r).length > 0
-  && (r.queue_status === 'COMPLETED' ? awaitingPayment(r) : r.order.status === 'OPEN')
+  !r.order.booking_id && !isCarried(r) && r.order.status !== 'CANCELLED' && mergeTargets(r).length > 0
+  && (r.queue_status === 'COMPLETED' || r.order.status === 'OPEN')
 const mergeDialog = ref(false)
 const mergeRow = ref<Row | null>(null)
 const mergePicked = ref<string[]>([]) // เลือกได้หลายกลุ่ม แล้วรวมกับกลุ่มของคิวนี้ในครั้งเดียว
@@ -282,7 +283,8 @@ const hasMore = (r: Row) =>
   r.queue_status === 'IN_SERVICE' ||
   ['WAITING', 'CALLED', 'ACCEPTED'].includes(r.queue_status) ||
   (r.queue_status === 'COMPLETED' && canUndoComplete(r)) ||
-  awaitingPayment(r)
+  awaitingPayment(r) ||
+  canMerge(r)
 
 function minutesLeft(r: Row): number | null {
   if (r.queue_status !== 'IN_SERVICE' || !r.started_at) return null
@@ -891,7 +893,7 @@ async function submitClock(pin: string) {
         <DialogHeader>
           <DialogTitle>รวมกับกลุ่มอื่น</DialogTitle>
           <DialogDescription v-if="mergeRow">
-            รวม{{ groupLabel(mergeRow.order) }} กับกลุ่มที่เลือก (เลือกได้หลายกลุ่ม · ตอนรับเงินจะรวมเป็นบิลเดียว · เลขคิวไม่เปลี่ยน)
+            รวม{{ groupLabel(mergeRow.order) }} กับกลุ่มที่เลือก (เลือกได้หลายกลุ่ม · ตอนรับเงินจะรวมเป็นบิลเดียว · เลขคิวไม่เปลี่ยน · กลุ่มที่จ่ายแล้วนับเงินนั้นเป็นการชำระครั้งแรกของบิลรวม)
           </DialogDescription>
         </DialogHeader>
         <div v-if="mergeRow" class="-mx-6 grid content-start gap-2 overflow-y-auto px-6">
@@ -909,7 +911,7 @@ async function submitClock(pin: string) {
             <span class="min-w-0">
               <span class="block font-medium text-heading">{{ groupLabel(o) }}</span>
               <span class="block truncate text-sm text-muted-foreground">
-                {{ o.status === 'COMPLETED' ? 'นวดเสร็จแล้ว · ' : '' }}{{ o.customer_name ?? 'ลูกค้าทั่วไป' }} · {{ o.items.filter((i) => i.queue_status !== 'CANCELLED').map((i) => i.service_name).join(', ') }}
+                {{ paidOrders.has(o.order_id) ? 'จ่ายแล้ว · ' : o.status === 'COMPLETED' ? 'นวดเสร็จแล้ว · ' : '' }}{{ o.customer_name ?? 'ลูกค้าทั่วไป' }} · {{ o.items.filter((i) => i.queue_status !== 'CANCELLED').map((i) => i.service_name).join(', ') }}
               </span>
             </span>
             <Check v-if="mergePicked.includes(o.order_id)" class="size-5 shrink-0 text-primary" />

@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(8);
+select plan(7);
 
 update public.branch_holidays set is_active = false;
 update public.branch_opening_hours
@@ -108,12 +108,9 @@ select ok(
   and (select status from public.service_orders where id = pg_temp.oid('o3')) = 'OPEN',
   'บิลที่ยังไม่จ่ายถูกยกเลิก · กลุ่มปลายทางกลับเป็น OPEN เพราะมีงานค้าง');
 
--- รวมกลุ่มที่รับเงินแล้วไม่ได้
+-- (การรวมกลุ่มที่รับเงินแล้วย้ายไปทดสอบใน 28)
 select pg_temp.as_user('10000000-0000-4000-8000-000000000002');
 set local role authenticated;
-select throws_ok(
-  format($$select public.pos_merge_orders(%L, %L)$$, pg_temp.oid('o3'), pg_temp.oid('o2')),
-  '23514', 'กลุ่มนี้รับเงินแล้ว รวมไม่ได้ (ให้ยกเลิกบิลก่อน)', 'กลุ่มที่รับเงินแล้วรวมไม่ได้');
 
 -- รวมหลายกลุ่มในครั้งเดียว
 select pg_temp.mk('o5', 'p27-walkin-0000000005');
