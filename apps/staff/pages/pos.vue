@@ -415,7 +415,7 @@ async function submitWalkIn() {
 
     <!-- ================================ หน้าหลัก ================================ -->
     <div v-if="screen === 'home'" class="grid gap-6">
-      <div class="grid grid-cols-2 gap-2.5">
+      <div class="grid gap-2.5">
         <button
           type="button"
           class="flex items-center gap-2 rounded-xl bg-primary p-2.5 text-left text-primary-foreground shadow-soft transition-colors hover:bg-primary-hover focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:outline-none"
@@ -444,12 +444,8 @@ async function submitWalkIn() {
       <ResourceGrid :resources="resources" :loading="!resources" />
 
       <!-- ลูกค้าวันนี้ที่ยังนวดไม่เสร็จ -->
-      <section aria-labelledby="today-h" class="grid gap-3">
+      <section v-if="activeOrders.length" aria-labelledby="today-h" class="grid gap-3">
         <h2 id="today-h" class="m-0 text-base font-semibold">ลูกค้าตอนนี้ <span class="num font-normal text-muted-foreground">{{ activeOrders.length }} กลุ่ม</span></h2>
-        <p v-if="!activeOrders.length" class="m-0 rounded-xl border border-dashed border-input px-4 py-8 text-center text-[15px] text-muted-foreground">
-          ยังไม่มีลูกค้า — กด “รับลูกค้าใหม่” เพื่อเริ่ม
-        </p>
-
         <!-- การ์ดลูกค้า (หัว = ชื่อ · กลาง = ตารางคิว · ล่าง = เพิ่มบริการ) -->
         <article v-for="o in activeOrders" :key="o.order_id" class="overflow-hidden rounded-xl border border-border bg-card shadow-soft">
           <header class="flex items-baseline justify-between gap-3 px-4 pt-3.5 pb-2">
@@ -539,7 +535,7 @@ async function submitWalkIn() {
                 <li
                   v-for="o in s.options"
                   :key="o.option_id"
-                  class="grid min-h-12 grid-cols-[5rem_minmax(0,1fr)_auto] items-center gap-3 rounded-lg px-3 py-1.5 transition-colors"
+                  class="grid min-h-12 grid-cols-[4.75rem_minmax(max-content,1fr)_auto] items-center gap-2 rounded-lg px-2.5 py-1.5 transition-colors"
                   :class="countOf(o.option_id) ? 'bg-secondary' : 'bg-muted/50'"
                 >
                   <!-- คอลัมน์: เวลา (กว้างคงที่) | ราคา (ชิดขวา ตัวเลขตรงหลักกัน) | ปุ่ม -->
@@ -557,9 +553,9 @@ async function submitWalkIn() {
                     :aria-label="`เพิ่ม ${s.name} ${formatDuration(o.duration_minutes)}`"
                     @click="picked.push(o.option_id)"
                   ><Plus /> เพิ่ม</Button>
-                  <div v-else class="flex items-center gap-1" role="group" :aria-label="`จำนวน ${s.name} ${formatDuration(o.duration_minutes)}`">
+                  <div v-else class="flex items-center gap-0.5" role="group" :aria-label="`จำนวน ${s.name} ${formatDuration(o.duration_minutes)}`">
                     <Button variant="outline" size="icon-sm" class="bg-card text-lg" aria-label="ลด 1 คน" @click="removeOne(o.option_id)">−</Button>
-                    <span class="min-w-14 text-center text-[15px] text-heading"><span class="num font-semibold">{{ countOf(o.option_id) }}</span> คน</span>
+                    <span class="min-w-9 text-center text-[15px] whitespace-nowrap text-heading"><span class="num font-semibold">{{ countOf(o.option_id) }}</span> คน</span>
                     <Button size="icon-sm" aria-label="เพิ่ม 1 คน" :disabled="picked.length >= 10" @click="picked.push(o.option_id)"><Plus /></Button>
                   </div>
                 </li>

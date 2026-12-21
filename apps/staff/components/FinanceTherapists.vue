@@ -102,28 +102,26 @@ const rangeLabel = computed(() => (manyDays.value ? `${day(props.from)} – ${da
     <p v-else-if="!people.length" class="m-0 text-sm text-muted-foreground">ไม่มีงานของหมอในช่วงนี้</p>
     <template v-else-if="!only">
       <ul
-        class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(8.25rem,100%),1fr))] gap-2.5 p-0"
+        class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(8.25rem,100%),1fr))] gap-2 p-0"
         :class="!embedded && 'rounded-xl border border-border bg-card p-4 shadow-soft sm:p-5'"
       >
         <li
           v-for="p in people"
           :key="p.key"
-          class="relative grid content-start gap-2 rounded-lg border p-3 transition-colors hover:border-brand-accent"
+          class="relative grid content-start gap-1 rounded-lg border px-2.5 py-2 transition-colors hover:border-brand-accent"
           :class="p.freelance ? 'border-dashed border-brand-accent/60 bg-card' : 'border-border bg-muted/40'"
         >
-          <span class="flex items-center gap-2">
+          <span class="flex items-center gap-1.5">
             <span
-              class="grid size-7 shrink-0 place-items-center rounded-full text-sm font-semibold"
+              class="grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold"
               :class="p.freelance ? 'border border-dashed border-brand-accent text-brand-accent' : 'bg-card text-heading'"
               aria-hidden="true"
             >{{ p.name.slice(0, 1) }}</span>
-            <span class="min-w-0">
-              <span class="block truncate text-sm font-semibold text-heading">{{ p.name }}</span>
-              <span v-if="p.freelance" class="block text-xs text-brand-accent">หมอวิ่ง</span>
-            </span>
+            <span class="min-w-0 truncate text-[13px] font-semibold text-heading">{{ p.name }}</span>
+            <span v-if="p.freelance" class="ml-auto shrink-0 text-[11px] text-brand-accent">วิ่ง</span>
           </span>
-          <span class="num text-2xl leading-tight font-semibold text-heading">{{ formatBaht(p.total) }}</span>
-          <dl class="m-0 grid gap-0.5 text-[13px]">
+          <span class="num text-lg leading-tight font-semibold text-heading">{{ formatBaht(p.total) }}</span>
+          <dl class="m-0 grid text-xs leading-5">
             <div v-for="m in tileParts(p)" :key="m.label" class="flex justify-between gap-2">
               <dt class="text-muted-foreground">{{ m.label }}</dt><dd class="num m-0 text-foreground">{{ m.value }}</dd>
             </div>

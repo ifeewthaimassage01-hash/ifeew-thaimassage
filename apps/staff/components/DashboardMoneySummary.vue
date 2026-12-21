@@ -111,24 +111,24 @@ const periodLabel = computed(() => (chosen.value ? ` ${bangkokDateLong(bangkokIs
     <Alert v-if="error" variant="destructive" class="mb-4"><AlertDescription>{{ error }}</AlertDescription></Alert>
 
     <div v-if="!data && loading" class="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-      <Skeleton v-for="i in 4" :key="i" class="h-32 rounded-lg" />
+      <Skeleton v-for="i in 4" :key="i" class="h-24 rounded-lg" />
     </div>
 
     <!-- ช่องแบบเดียวกับเตียงและอุปกรณ์: มือถือ 2×2 · จอใหญ่ 4 ช่อง -->
     <ul
       v-else-if="data"
-      class="m-0 grid list-none grid-cols-2 gap-2.5 p-0 lg:grid-cols-4"
+      class="m-0 grid list-none grid-cols-2 gap-2 p-0 lg:grid-cols-4"
       :class="loading ? 'opacity-60 transition-opacity' : ''"
       aria-live="polite"
     >
-      <li v-for="t in tiles" :key="t.key" class="grid content-start gap-1.5 rounded-lg border p-3" :class="t.box">
-        <span class="flex items-center gap-2">
-          <span class="grid size-7 shrink-0 place-items-center rounded-full bg-card text-brand-accent" aria-hidden="true"><component :is="t.icon" class="size-4" :stroke-width="1.6" /></span>
-          <span class="min-w-0 truncate text-sm font-medium text-heading">{{ t.label }}</span>
+      <li v-for="t in tiles" :key="t.key" class="grid min-w-0 content-start gap-1 rounded-lg border px-2.5 py-2" :class="t.box">
+        <span class="flex items-center gap-1.5">
+          <span class="grid size-5 shrink-0 place-items-center rounded-full bg-card text-brand-accent" aria-hidden="true"><component :is="t.icon" class="size-3" :stroke-width="1.6" /></span>
+          <span class="min-w-0 truncate text-[13px] font-medium text-heading">{{ t.label }}</span>
         </span>
-        <span class="num text-2xl leading-tight font-semibold" :class="t.ink">{{ t.value }}</span>
-        <span v-if="t.note" class="text-[13px]" :class="t.noteInk ?? 'text-muted-foreground'">{{ t.note }}</span>
-        <dl v-if="t.lines.length" class="m-0 grid gap-0.5 text-[13px]">
+        <span class="num text-lg leading-tight font-semibold" :class="t.ink">{{ t.value }}</span>
+        <span v-if="t.note" class="text-[11px]" :class="t.noteInk ?? 'text-muted-foreground'">{{ t.note }}</span>
+        <dl v-if="t.lines.length" class="m-0 grid text-xs leading-5">
           <div v-for="l in t.lines" :key="l.label" class="flex justify-between gap-2">
             <dt class="min-w-0 truncate text-muted-foreground">{{ l.label }}</dt><dd class="num m-0 shrink-0 text-foreground">{{ l.value }}</dd>
           </div>

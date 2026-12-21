@@ -18,6 +18,8 @@ import {
   type QueueStatus,
   type Database,
   type FinanceBoard,
+  addDays,
+  bangkokToday
 } from '@ifeew/shared'
 
 
@@ -219,27 +221,37 @@ const detailInvoice = computed(() =>
 const detailFields = computed(() => {
   const r = detail.value
   if (!r) return []
-  const time = (iso: string | null) => (iso ? `${bangkokTime(iso)} น.` : null)
-  const therapist = r.therapist ? `${r.therapist.nickname}${r.therapist.is_freelance ? ' (หมอวิ่ง)' : ''}` : 'ยังไม่มีหมอ'
   const fuel = Number(r.therapist?.fuel_amount ?? 0)
   const group = activeItems(r.order)
   return [
-    ['สถานะ', awaitingPayment(r) ? `${statusLabel[r.queue_status]} · รอชำระเงิน` : statusLabel[r.queue_status]],
     ['วันที่', shortThaiDate(r.order.business_date)],
-    ['บริการ', `${r.service_name} ${formatDuration(r.duration_minutes)}`],
-    ['ราคา', formatBaht(Number(r.unit_price))],
-    ['หมอ', therapist],
     ['ค่าน้ำมันหมอวิ่ง', fuel > 0 ? formatBaht(fuel) : null],
     ['ลูกค้า', [r.order.customer_name ?? 'ลูกค้าทั่วไป', r.order.phone_masked].filter(Boolean).join(' · ')],
     ['มาด้วยกัน', group.length > 1 ? `${group.length} คน (${groupLabel(r.order)})` : null],
     ['ช่องทาง', r.order.booking_code ? `จองล่วงหน้า ${r.order.booking_code}` : 'หน้าร้าน'],
-    ['เปิดคิว', time(r.order.created_at)],
     ['นัดเวลา', `${bangkokTime(r.planned_starts_at)}–${bangkokTime(r.planned_ends_at)} น.`],
-    ['เริ่มนวด', time(r.started_at)],
-    ['นวดเสร็จ', time(r.completed_at)],
     ['หมายเหตุ', r.order.note],
     ['เหตุผลที่ยกเลิก', r.queue_status === 'CANCELLED' ? r.cancel_reason : null],
   ].filter((f): f is [string, string] => !!f[1])
+})
+
+// สถานะ (ป้ายสีบนหัว) และเวลาจริงของคิว เรียงตามลำดับที่เกิด
+const detailStatus = computed(() => {
+  const r = detail.value
+  if (!r) return { text: '', tone: '' }
+  if (r.queue_status === 'CANCELLED') return { text: statusLabel.CANCELLED, tone: 'bg-danger-soft text-danger-ink' }
+  if (awaitingPayment(r)) return { text: `${statusLabel[r.queue_status]} · รอชำระเงิน`, tone: 'bg-pending-soft text-pending-ink' }
+  if (r.queue_status === 'COMPLETED') return { text: statusLabel.COMPLETED, tone: 'bg-success-soft text-success-ink' }
+  return { text: statusLabel[r.queue_status], tone: 'bg-secondary text-heading' }
+})
+const detailTimes = computed(() => {
+  const r = detail.value
+  if (!r) return []
+  return [
+    { label: 'เปิดคิว', at: r.order.created_at },
+    { label: 'เริ่มนวด', at: r.started_at },
+    { label: 'นวดเสร็จ', at: r.completed_at },
+  ].map((t) => ({ label: t.label, time: t.at ? bangkokTime(t.at) : null }))
 })
 
 // ---------------------------------------------------------------------------
@@ -248,23 +260,24 @@ const detailFields = computed(() => {
 const editTarget = ref<{ id: string; title: string } | null>(null)
 function openEdit(queueId: string, queueNumber: number) {
   detailId.value = null
-  pastDialog.value = false
   editTarget.value = { id: queueId, title: `คิว ${formatQueueNumber(queueNumber)}` }
 }
 function onEdited() {
   load()
   loadFinance()
+  if (pastDialog.value) loadPast() // หน้าต่างคิววันก่อนยังเปิดอยู่ข้างหลัง
 }
 const pastDialog = ref(false)
 const pastDate = ref('')
 const pastRows = ref<Row[]>([])
 const pastError = ref<string | null>(null)
 const pastLoading = ref(false)
-watch(pastDate, async (date) => {
+async function loadPast() {
+  const date = pastDate.value
   pastRows.value = []
   pastError.value = null
   const branchId = activeBranch.value?.branch_id
-  if (!date || !branchId) return
+  if (!pastDialog.value || !date || !branchId) return
   pastLoading.value = true
   try {
     const b = (await must(supabase.rpc('pos_board', { p_branch_id: branchId, p_date: date }))) as unknown as PosBoard
@@ -278,9 +291,11 @@ watch(pastDate, async (date) => {
   } finally {
     if (pastDate.value === date) pastLoading.value = false
   }
-})
+}
+watch([pastDate, pastDialog], loadPast)
+// เปิดมาที่เมื่อวาน แล้วกด ‹ › เลื่อนวันได้
 function openPast() {
-  pastDate.value = ''
+  pastDate.value = addDays(board.value?.business_date ?? bangkokToday(), -1)
   pastDialog.value = true
 }
 
@@ -839,7 +854,34 @@ async function submitClock(pin: string) {
           <DialogDescription>{{ detail.service_name }} {{ formatDuration(detail.duration_minutes) }}</DialogDescription>
         </DialogHeader>
         <div class="-mx-6 grid grid-cols-1 content-start gap-4 overflow-y-auto px-6">
-          <dl class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-[15px]">
+          <!-- หมอ · ราคา · สถานะ -->
+          <div class="flex items-center gap-3 rounded-xl border border-border bg-muted/40 p-3">
+            <span
+              class="grid size-10 shrink-0 place-items-center rounded-full bg-card text-base font-semibold text-primary"
+              :class="detail.therapist?.is_freelance && 'border border-dashed border-primary'"
+              aria-hidden="true"
+            >{{ detail.therapist?.nickname.slice(0, 1) ?? '?' }}</span>
+            <div class="min-w-0 flex-1">
+              <p class="m-0 truncate text-[15px] font-semibold text-heading">{{ detail.therapist?.nickname ?? 'ยังไม่มีหมอ' }}</p>
+              <p v-if="detail.therapist?.is_freelance" class="m-0 text-xs text-brand-accent">หมอวิ่ง</p>
+            </div>
+            <div class="grid shrink-0 justify-items-end gap-1">
+              <span class="num text-xl leading-none font-semibold text-heading">{{ formatBaht(Number(detail.unit_price)) }}</span>
+              <span class="rounded-full px-2 py-0.5 text-xs font-medium" :class="detailStatus.tone">{{ detailStatus.text }}</span>
+            </div>
+          </div>
+
+          <!-- เวลาจริง: เปิดคิว → เริ่มนวด → นวดเสร็จ -->
+          <ol class="m-0 grid list-none grid-cols-3 p-0 text-center">
+            <li v-for="(t, n) in detailTimes" :key="t.label" class="relative grid justify-items-center gap-1">
+              <span v-if="n" class="absolute top-[5px] right-1/2 h-0.5 w-full" :class="t.time ? 'bg-primary' : 'bg-border'" aria-hidden="true" />
+              <span class="relative size-3 rounded-full border-2" :class="t.time ? 'border-primary bg-primary' : 'border-input bg-card'" aria-hidden="true" />
+              <span class="num text-[15px] leading-tight font-semibold text-heading">{{ t.time ?? '-' }}</span>
+              <span class="text-xs text-muted-foreground">{{ t.label }}</span>
+            </li>
+          </ol>
+
+          <dl class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
             <template v-for="[label, value] in detailFields" :key="label">
               <dt class="text-muted-foreground">{{ label }}</dt>
               <dd class="m-0 text-right font-medium break-words text-heading">{{ value }}</dd>
@@ -851,31 +893,36 @@ async function submitClock(pin: string) {
               {{ h.nickname }} <span class="num">{{ bangkokTime(h.started_at) }}–{{ bangkokTime(h.ended_at) }}</span> น. · {{ h.reason }}
             </p>
           </div>
-          <dl v-if="detailInvoice" class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 border-t border-border pt-3 text-[15px]">
-            <dt class="text-muted-foreground">เลขที่บิล</dt>
-            <dd class="m-0 text-right font-medium break-words text-heading">{{ detailInvoice.invoice_number ?? '-' }}</dd>
-            <dt class="text-muted-foreground">ยอดบิล</dt>
-            <dd class="num m-0 text-right font-medium text-heading">{{ formatBaht(Number(detailInvoice.total)) }}</dd>
-            <dt class="text-muted-foreground">รับแล้ว</dt>
-            <dd class="num m-0 text-right font-medium text-heading">{{ formatBaht(Number(detailInvoice.paid_amount)) }}</dd>
-            <dt class="text-muted-foreground">ค้างชำระ</dt>
-            <dd class="num m-0 text-right font-medium text-heading">{{ formatBaht(Number(detailInvoice.balance)) }}</dd>
-          </dl>
+          <!-- บิล -->
+          <div v-if="detailInvoice" class="grid gap-2 rounded-xl border border-dashed border-input p-3">
+            <p class="m-0 flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+              <span class="text-muted-foreground">เลขที่บิล</span>
+              <span class="num font-medium break-all text-heading">{{ detailInvoice.invoice_number ?? '-' }}</span>
+            </p>
+            <dl class="m-0 grid grid-cols-3 gap-2 text-center">
+              <div v-for="m in [
+                { label: 'ยอดบิล', value: detailInvoice.total, ink: 'text-heading' },
+                { label: 'รับแล้ว', value: detailInvoice.paid_amount, ink: 'text-success-ink' },
+                { label: 'ค้างชำระ', value: detailInvoice.balance, ink: Number(detailInvoice.balance) > 0 ? 'text-danger-ink' : 'text-muted-foreground' },
+              ]" :key="m.label" class="grid rounded-lg bg-muted/60 px-1 py-1.5">
+                <dt class="text-xs text-muted-foreground">{{ m.label }}</dt>
+                <dd class="num m-0 text-base font-semibold" :class="m.ink">{{ formatBaht(Number(m.value)) }}</dd>
+              </div>
+            </dl>
+          </div>
         </div>
-        <DialogFooter class="gap-2">
-          <Button variant="outline" @click="detailId = null">ปิด</Button>
+        <DialogFooter class="grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-2">
+          <!-- เฉพาะเมื่อมีบิลแล้ว: หน้าชำระเงินจะออกบิลใหม่ให้เองถ้ายังไม่มี -->
+          <Button v-if="detailInvoice" as-child class="col-span-full">
+            <NuxtLink :to="`/checkout/${detail.order.order_id}`"><Banknote /> รายละเอียดบิล</NuxtLink>
+          </Button>
           <Button v-if="isOwner && detail.queue_status === 'COMPLETED'" variant="outline" @click="openEdit(detail.queue_id, detail.queue_number)">
             <Pencil /> แก้ไข
           </Button>
-          <!-- เฉพาะเมื่อมีบิลแล้ว: หน้าชำระเงินจะออกบิลใหม่ให้เองถ้ายังไม่มี -->
-          <Button v-if="detailInvoice" as-child>
-            <NuxtLink :to="`/checkout/${detail.order.order_id}`"><Banknote /> เปิดบิล</NuxtLink>
-          </Button>
+          <Button variant="outline" @click="detailId = null">ปิด</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
-
-    <QueueEditDialog :queue-id="editTarget?.id ?? null" :title="editTarget?.title ?? ''" @close="editTarget = null" @saved="onEdited" />
 
     <!-- แก้คิววันก่อน (เจ้าของร้าน) -->
     <Dialog v-model:open="pastDialog">
@@ -885,7 +932,7 @@ async function submitClock(pin: string) {
           <DialogDescription>เลือกวันที่ แล้วแตะคิวที่จะแก้</DialogDescription>
         </DialogHeader>
         <div class="-mx-6 grid grid-cols-1 content-start gap-2 overflow-y-auto px-6">
-          <TextField v-model="pastDate" type="date" label="วันที่" :max="board?.business_date" />
+          <DayStepper v-model="pastDate" />
           <p v-if="pastLoading" class="m-0 text-sm text-muted-foreground">กำลังโหลด…</p>
           <Alert v-else-if="pastError" variant="destructive"><AlertDescription>{{ pastError }}</AlertDescription></Alert>
           <p v-else-if="pastDate && !pastRows.length" class="m-0 text-sm text-muted-foreground">ไม่มีคิวที่นวดเสร็จในวันนี้</p>
@@ -905,6 +952,9 @@ async function submitClock(pin: string) {
         <DialogFooter><Button variant="outline" @click="pastDialog = false">ปิด</Button></DialogFooter>
       </DialogContent>
     </Dialog>
+
+    <!-- อยู่หลังหน้าต่างคิววันก่อน: เปิดซ้อนด้านบน ปิดแล้วกลับไปที่รายการเดิม -->
+    <QueueEditDialog :queue-id="editTarget?.id ?? null" :title="editTarget?.title ?? ''" @close="editTarget = null" @saved="onEdited" />
 
     <!-- รวมกับกลุ่มอื่น -->
     <Dialog v-model:open="mergeDialog">

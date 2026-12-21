@@ -96,31 +96,29 @@ function mobileParts(r: TherapistSummaryRow) {
     <div v-else-if="!rows" class="grid gap-2 p-5"><Skeleton v-for="i in 3" :key="i" class="h-9" /></div>
     <p v-else-if="!shown.length" class="m-0 px-4 py-8 text-center text-sm text-muted-foreground">{{ emptyText }}</p>
     <!-- ช่องละคน แบบเดียวกับเตียงและอุปกรณ์ (มือถือ 2 ช่อง · จอใหญ่ตามความกว้าง) · เรียงตามค่าแรง -->
-    <ul v-else class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(8.25rem,100%),1fr))] gap-2.5 p-4 sm:p-5">
+    <ul v-else class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(8.25rem,100%),1fr))] gap-2 p-3 sm:p-4">
       <li
         v-for="r in shown"
         :key="rowKey(r)"
-        class="relative grid content-start gap-2 rounded-lg border p-3 transition-colors hover:border-brand-accent"
+        class="relative grid content-start gap-1 rounded-lg border px-2.5 py-2 transition-colors hover:border-brand-accent"
         :class="r.kind === 'WALK_IN' ? 'border-dashed border-brand-accent/60 bg-card' : 'border-border bg-muted/40'"
       >
-        <span class="flex items-center gap-2">
+        <span class="flex items-center gap-1.5">
           <span
-            class="grid size-7 shrink-0 place-items-center rounded-full text-sm font-semibold"
+            class="grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold"
             :class="r.kind === 'WALK_IN' ? 'border border-dashed border-brand-accent text-brand-accent' : 'bg-card text-heading'"
             aria-hidden="true"
           >{{ r.nickname.slice(0, 1) }}</span>
-          <span class="min-w-0">
-            <span class="block truncate text-sm font-semibold text-heading">{{ r.nickname }}</span>
-            <span v-if="r.kind === 'WALK_IN'" class="block text-xs text-brand-accent">หมอวิ่ง</span>
-          </span>
+          <span class="min-w-0 truncate text-[13px] font-semibold text-heading">{{ r.nickname }}</span>
+          <span v-if="r.kind === 'WALK_IN'" class="ml-auto shrink-0 text-[11px] text-brand-accent">วิ่ง</span>
         </span>
-        <span class="num text-2xl leading-tight font-semibold text-heading">{{ formatBaht(pay(r)) }}</span>
-        <dl class="m-0 grid gap-0.5 text-[13px]">
+        <span class="num text-lg leading-tight font-semibold text-heading">{{ formatBaht(pay(r)) }}</span>
+        <dl class="m-0 grid text-xs leading-5">
           <div v-for="m in mobileParts(r)" :key="m.label" class="flex justify-between gap-2">
             <dt class="text-muted-foreground">{{ m.label }}</dt><dd class="num m-0 text-foreground">{{ m.value }}</dd>
           </div>
         </dl>
-        <p v-if="tipMethodText(r)" class="m-0 text-xs text-muted-foreground">ทิป: {{ tipMethodText(r) }}</p>
+        <p v-if="tipMethodText(r)" class="m-0 text-[11px] text-muted-foreground">ทิป: {{ tipMethodText(r) }}</p>
         <button
           type="button"
           class="absolute inset-0 cursor-pointer rounded-lg border-0 bg-transparent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"

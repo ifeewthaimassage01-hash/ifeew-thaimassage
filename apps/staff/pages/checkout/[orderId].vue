@@ -132,6 +132,8 @@ const billFields = computed(() => {
   ])
 })
 
+// จ่ายครบแล้ว = หน้าเป็นใบเสร็จใบเดียว (สถานะ · รายการ · การรับเงิน อยู่ในการ์ดเดียวกัน)
+const paid = computed(() => invoice.value?.status === 'PAID')
 const isDraft = computed(() => invoice.value?.status === 'DRAFT')
 const payable = computed(() => ['ISSUED', 'PARTIALLY_PAID'].includes(invoice.value?.status ?? ''))
 
@@ -391,17 +393,17 @@ async function submitRefund() {
     <LoadingBar v-if="loading" />
 
     <template v-if="invoice">
+      <div :class="paid ? 'overflow-hidden rounded-xl border border-border bg-card shadow-soft' : 'grid gap-5'">
       <!-- สถานะ / ยอด -->
-      <div v-if="invoice.status === 'PAID'" class="flex items-center gap-4 rounded-xl bg-success-soft px-5 py-4 text-success-ink">
-        <CircleCheck class="size-8 shrink-0" />
-        <div>
-          <p class="m-0 text-lg font-semibold">จ่ายครบแล้ว <span class="num">{{ formatBaht(Number(invoice.total)) }}</span></p>
-          <p v-if="invoice.receipt_number" class="m-0 text-sm">ใบเสร็จ <span class="num">{{ invoice.receipt_number }}</span></p>
-          <p v-if="backCountdown > 0" class="m-0 mt-1 text-sm">
-            กลับหน้าคิวใน <span class="num font-semibold">{{ backCountdown }}</span> วินาที…
-            <button type="button" class="ml-1 font-medium underline underline-offset-2" @click="stopBackCountdown">อยู่หน้านี้ต่อ</button>
-          </p>
-        </div>
+      <div v-if="paid" class="grid justify-items-center gap-1 bg-success-soft px-5 py-6 text-center text-success-ink">
+        <span class="mb-1 grid size-12 place-items-center rounded-full bg-card" aria-hidden="true"><Check class="size-6" /></span>
+        <p class="m-0 text-[15px] font-semibold">จ่ายครบแล้ว</p>
+        <p class="num m-0 text-4xl leading-tight font-semibold">{{ formatBaht(Number(invoice.total)) }}</p>
+        <p v-if="invoice.receipt_number" class="m-0 text-[13px]">ใบเสร็จ <span class="num">{{ invoice.receipt_number }}</span></p>
+        <p v-if="backCountdown > 0" class="m-0 mt-2 text-sm">
+          กลับหน้าคิวใน <span class="num font-semibold">{{ backCountdown }}</span> วินาที…
+          <button type="button" class="ml-1 font-medium underline underline-offset-2" @click="stopBackCountdown">อยู่หน้านี้ต่อ</button>
+        </p>
       </div>
       <div v-else-if="invoice.status === 'VOID'" class="grid gap-3 rounded-xl bg-danger-soft px-5 py-4 text-danger-ink">
         <p class="m-0 text-lg font-semibold">บิลนี้ถูกยกเลิกแล้ว</p>
@@ -417,13 +419,13 @@ async function submitRefund() {
       </div>
 
       <!-- รายการ -->
-      <section class="rounded-xl border border-border bg-card shadow-soft" aria-labelledby="items-h">
-        <div class="flex items-center justify-between gap-3 border-b border-border py-1.5 pr-3 pl-5">
+      <section :class="paid ? '' : 'rounded-xl border border-border bg-card shadow-soft'" aria-labelledby="items-h">
+        <div class="flex items-center justify-between gap-3 py-1.5 pr-3 pl-5" :class="paid ? 'pt-3' : 'border-b border-border'">
           <h2 id="items-h" class="m-0 text-[15px] font-semibold">รายการ</h2>
           <Button size="sm" variant="ghost" @click="openDetail">ดูรายละเอียด</Button>
         </div>
         <ul class="m-0 grid list-none p-0">
-          <li v-for="i in invoice.items" :key="i.invoice_item_id" class="flex items-start justify-between gap-3 border-b border-border px-5 py-3 last:border-0">
+          <li v-for="i in invoice.items" :key="i.invoice_item_id" class="flex items-start justify-between gap-3 px-5 py-2.5" :class="paid ? '' : 'border-b border-border last:border-0'">
             <div
               role="button"
               tabindex="0"
@@ -443,7 +445,7 @@ async function submitRefund() {
             </div>
           </li>
         </ul>
-        <p class="m-0 flex items-baseline justify-between border-t border-border px-5 py-3">
+        <p class="m-0 flex items-baseline justify-between border-t px-5 py-3" :class="paid ? 'mx-0 border-dashed border-input' : 'border-border'">
           <span class="text-[15px] font-semibold text-heading">รวม</span>
           <span class="num text-lg font-semibold text-heading">{{ formatBaht(Number(invoice.total)) }}</span>
         </p>
@@ -533,30 +535,34 @@ async function submitRefund() {
       </section>
 
       <!-- ประวัติการรับเงิน -->
-      <section v-if="invoice.payments.length || invoice.tips.length" class="rounded-xl border border-border bg-card" aria-labelledby="hist-h">
-        <h2 id="hist-h" class="m-0 border-b border-border px-5 py-3 text-[15px] font-semibold">รับเงินแล้ว</h2>
+      <section v-if="invoice.payments.length || invoice.tips.length" :class="paid ? 'border-t border-dashed border-input pb-1' : 'rounded-xl border border-border bg-card'" aria-labelledby="hist-h">
+        <h2 id="hist-h" class="m-0 px-5 pt-3 pb-1 text-[15px] font-semibold">รับเงินแล้ว</h2>
         <ul class="m-0 grid list-none p-0">
-          <li v-for="p in invoice.payments" :key="p.payment_id" class="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3 last:border-0">
-            <div :class="{ 'text-muted-foreground line-through': p.status === 'VOID' }">
+          <li v-for="p in invoice.payments" :key="p.payment_id" class="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-2.5">
+            <span class="grid size-9 shrink-0 place-items-center rounded-full bg-secondary text-primary" aria-hidden="true">
+              <component :is="p.method === 'CASH' || p.method === 'DEPOSIT' ? Banknote : QrCode" class="size-4" />
+            </span>
+            <div class="min-w-0 flex-1" :class="{ 'text-muted-foreground line-through': p.status === 'VOID' }">
               <span class="text-[15px] text-heading">{{ paymentMethodLabels[p.method] }}</span> <span class="num font-semibold text-heading">{{ formatBaht(Number(p.amount)) }}</span>
-              <span class="block text-sm text-muted-foreground">
+              <span class="block text-[13px] text-muted-foreground">
                 <span class="num">{{ bangkokTime(p.received_at) }}</span> {{ p.received_by_name ?? '' }}
                 <template v-if="Number(p.refunded)"> · คืนแล้ว <span class="num">{{ formatBaht(Number(p.refunded)) }}</span></template>
               </span>
             </div>
             <div class="flex gap-1">
-              <Button v-if="p.slip_path" size="sm" variant="ghost" @click="viewSlip(p.slip_path)">ดูสลิป</Button>
+              <Button v-if="p.slip_path" size="sm" variant="outline" @click="viewSlip(p.slip_path)">ดูสลิป</Button>
               <Button v-if="isOwner && p.status === 'SUCCESS' && p.method !== 'DEPOSIT' && Number(p.refunded) < Number(p.amount)"
                 size="sm" variant="ghost" class="text-danger-ink" @click="openRefund(p)">คืนเงิน</Button>
             </div>
           </li>
         </ul>
-        <div v-if="invoice.tips.length" class="border-t border-border px-5 py-3 text-sm">
+        <div v-if="invoice.tips.length" class="mx-5 border-t border-border py-2.5 text-sm">
           <p v-for="t in invoice.tips" :key="t.tip_id" class="m-0" :class="{ 'line-through': t.status === 'VOID' }">
             ทิป {{ t.nickname }} <span class="num">{{ formatBaht(Number(t.amount)) }}</span> ({{ paymentMethodLabels[t.method as 'CASH'] }}){{ t.status === 'PAID_OUT' ? ' · จ่ายหมอแล้ว' : '' }}
           </p>
         </div>
       </section>
+      </div>
 
       <div v-if="invoice.status !== 'VOID'" class="flex justify-center">
         <Button variant="ghost" size="sm" class="text-danger-ink hover:bg-danger-soft hover:text-danger-ink" @click="voidDialog = true; voidReason = ''">ยกเลิกบิลนี้</Button>
