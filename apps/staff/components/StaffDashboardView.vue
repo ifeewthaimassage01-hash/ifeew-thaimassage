@@ -13,6 +13,9 @@ defineProps<{
   moneyTick?: number
 }>()
 
+// วันที่เลือกบนการ์ดสรุปการเงิน (ค่าว่าง = วันนี้) ใช้กับการ์ดค่าแรงหมอด้วย
+const day = ref('')
+
 // วันที่ของวันทำการ (เวลาไทย) เช่น วันอาทิตย์ที่ 15 พฤศจิกายน 2569
 const todayLabel = new Date().toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Bangkok' })
 </script>
@@ -44,11 +47,11 @@ const todayLabel = new Date().toLocaleDateString('th-TH', { weekday: 'long', day
     </SectionCard>
 
     <!-- สรุปการเงิน (เจ้าของร้าน) -->
-    <DashboardMoneySummary v-if="isOwner && branchId" :branch-id="branchId" :tick="moneyTick" />
+    <DashboardMoneySummary v-if="isOwner && branchId" v-model="day" :branch-id="branchId" :tick="moneyTick" />
 
     <!-- จอใหญ่: ค่าแรงหมอ (เจ้าของร้าน) คู่กับ เตียงและอุปกรณ์ -->
     <div class="grid items-start gap-4 sm:gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      <DashboardTherapistPay v-if="isOwner && branchId" :branch-id="branchId" :tick="moneyTick" />
+      <DashboardTherapistPay v-if="isOwner && branchId" :branch-id="branchId" :day="day" :tick="moneyTick" />
       <ResourceGrid v-if="dash || !error" :resources="dash?.resources ?? null" :loading="!dash" />
     </div>
   </div>

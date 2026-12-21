@@ -10,6 +10,7 @@ const settings = reactive({
   cancellation_cutoff_hours: 3,
   large_expense_threshold: 5000,
   freelance_fuel_amount: 0,
+  freelance_fuel_default: true,
   staff_pin_max_attempts: 5,
   staff_pin_lockout_minutes: 15,
   staff_idle_lock_minutes: 5,
@@ -32,6 +33,15 @@ const BOOKING_KEYS = [
 const saving = ref(false)
 const message = ref<{ type: 'success' | 'error'; text: string } | null>(null)
 
+// คอลัมน์มาจาก migration 099: ฐานข้อมูลที่ยังไม่ได้รันต้องบันทึกค่าอื่นได้ตามเดิม
+const hasFuelDefault = ref(false)
+
+// ปุ่มบันทึกลอยขึ้นเมื่อค่าบนฟอร์มต่างจากที่โหลด/บันทึกล่าสุด
+const snapshot = () => JSON.stringify([info, settings])
+const saved = ref(snapshot())
+const loaded = ref(false)
+const dirty = computed(() => loaded.value && snapshot() !== saved.value)
+
 async function load() {
   if (!company.value) return
   const id = company.value.company_id
@@ -41,16 +51,20 @@ async function load() {
   ])
   if (c.data) Object.assign(info, { name: c.data.name, legal_name: c.data.legal_name ?? '', tax_id: c.data.tax_id ?? '' })
   if (s.data) {
+    hasFuelDefault.value = s.data.freelance_fuel_default !== undefined
     Object.assign(settings, {
       cancellation_cutoff_hours: s.data.cancellation_cutoff_hours,
       large_expense_threshold: Number(s.data.large_expense_threshold),
       freelance_fuel_amount: Number(s.data.freelance_fuel_amount),
+      freelance_fuel_default: s.data.freelance_fuel_default ?? true,
       staff_pin_max_attempts: s.data.staff_pin_max_attempts,
       staff_pin_lockout_minutes: s.data.staff_pin_lockout_minutes,
       staff_idle_lock_minutes: s.data.staff_idle_lock_minutes,
     })
     for (const k of BOOKING_KEYS) settings[k] = Number(s.data[k])
   }
+  saved.value = snapshot()
+  loaded.value = !!c.data && !!s.data
 }
 
 async function save() {
@@ -60,6 +74,8 @@ async function save() {
     return
   }
   saving.value = true
+  // ค่าที่ส่งบันทึกรอบนี้: ที่แก้ต่อระหว่างรอ ยังนับว่าไม่ได้บันทึก
+  const sending = snapshot()
   try {
     const id = company.value.company_id
     await must(
@@ -75,6 +91,7 @@ async function save() {
           cancellation_cutoff_hours: Number(settings.cancellation_cutoff_hours),
           large_expense_threshold: Number(settings.large_expense_threshold),
           freelance_fuel_amount: Number(settings.freelance_fuel_amount) || 0,
+          ...(hasFuelDefault.value ? { freelance_fuel_default: settings.freelance_fuel_default } : {}),
           staff_pin_max_attempts: Number(settings.staff_pin_max_attempts),
           staff_pin_lockout_minutes: Number(settings.staff_pin_lockout_minutes),
           staff_idle_lock_minutes: Number(settings.staff_idle_lock_minutes),
@@ -82,6 +99,7 @@ async function save() {
         })
         .eq('company_id', id),
     )
+    saved.value = sending
     message.value = { type: 'success', text: 'บันทึกการตั้งค่าแล้ว' }
     await refreshAccess()
   } catch (e) {
@@ -124,10 +142,7 @@ onMounted(load)
 
 <template>
   <div class="mx-auto max-w-5xl">
-    <PageHeader title="ตั้งค่าบริษัท" description="ข้อมูลบริษัท รายจ่าย กติกาการจองและมัดจำ และความปลอดภัยของพนักงาน ใช้กับทุกสาขา">
-      <template #actions><Button :disabled="saving" @click="save">{{ saving ? 'กำลังบันทึก…' : 'บันทึกการตั้งค่า' }}</Button></template>
-    </PageHeader>
-    <MessageAlert :message="message" class="mb-6" @close="message = null" />
+    <PageHeader title="ตั้งค่าบริษัท" description="ข้อมูลบริษัท รายจ่าย กติกาการจองและมัดจำ และความปลอดภัยของพนักงาน ใช้กับทุกสาขา" />
 
     <form class="grid gap-8" @submit.prevent="save">
       <section class="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-10" aria-labelledby="s-company">
@@ -159,6 +174,13 @@ onMounted(load)
             hint="ใช้ตอนเรียกคิวให้หมอวิ่งแล้วติ๊ก “มีค่าน้ำมัน” · บันทึกเป็นรายจ่ายของร้าน · 0 = ไม่ใช้"
             suffix="บาท"
             class="num"
+          />
+          <SwitchField
+            v-model="settings.freelance_fuel_default"
+            :disabled="!hasFuelDefault"
+            label="ติ๊ก “มีค่าน้ำมัน” ไว้ก่อน"
+            :hint="hasFuelDefault ? 'เปิดแล้ว ตอนเลือกหมอวิ่งจะติ๊กค่าน้ำมันให้เลย' : 'ยังเปิด/ปิดไม่ได้จนกว่าจะอัปเดตฐานข้อมูล'"
+            class="sm:col-span-2"
           />
         </Card>
       </section>
@@ -195,8 +217,15 @@ onMounted(load)
         </Card>
       </section>
 
-      <div class="flex justify-end border-t border-border pt-6">
-        <Button type="submit" :disabled="saving">{{ saving ? 'กำลังบันทึก…' : 'บันทึกการตั้งค่า' }}</Button>
+      <!-- ลอยเหนือเมนูล่างบนมือถือ · ข้อความผลการบันทึกอยู่ตรงนี้ด้วย จะได้เห็นโดยไม่ต้องเลื่อนขึ้น -->
+      <div
+        v-if="dirty || message"
+        class="pointer-events-none fixed inset-x-0 bottom-[calc(6.5rem+env(safe-area-inset-bottom))] z-40 grid justify-items-center gap-2 px-4 md:bottom-6"
+      >
+        <MessageAlert :message="message" class="pointer-events-auto w-full max-w-md shadow-soft" @close="message = null" />
+        <Button v-if="dirty" type="submit" size="lg" class="pointer-events-auto w-full max-w-md shadow-lg" :disabled="saving">
+          {{ saving ? 'กำลังบันทึก…' : 'บันทึกการตั้งค่า' }}
+        </Button>
       </div>
     </form>
 

@@ -356,17 +356,24 @@ const freelance = reactive({ name: '', fuel: false })
 // สลับประเภทหมอ = ล้างสิ่งที่ค้างจากอีกแท็บ: หมอประจำที่รอยืนยัน (ยังไม่เช็คชื่อ) / ชื่อหมอวิ่งที่พิมพ์ไว้
 watch(callKind, (kind) => {
   offShift.value = null
-  if (kind === 'regular') Object.assign(freelance, { name: '', fuel: false })
+  if (kind === 'regular') Object.assign(freelance, { name: '', fuel: fuelTicked() })
 })
 // ค่าน้ำมันต่อครั้ง: เจ้าของร้านตั้งที่ “ตั้งค่าบริษัท” (company_settings.freelance_fuel_amount)
 const fuelSetting = ref(0)
+// ติ๊ก “มีค่าน้ำมัน” ไว้ล่วงหน้า (ตั้งที่ตั้งค่าบริษัท)
+const fuelDefault = ref(true)
+const fuelTicked = () => fuelDefault.value && fuelSetting.value > 0
 // โหลดไม่สำเร็จ ≠ เจ้าของร้านยังไม่ได้ตั้ง: ต้องบอก ไม่งั้นช่องค่าน้ำมันเทาและหมอวิ่งไม่ได้ค่าน้ำมันโดยไม่รู้สาเหตุ
 const fuelError = ref(false)
 async function loadFuelSetting() {
   if (!company.value) return
-  const { data, error } = await supabase.from('company_settings').select('freelance_fuel_amount').eq('company_id', company.value.company_id).maybeSingle()
+  const { data, error } = await supabase.from('company_settings').select('*').eq('company_id', company.value.company_id).maybeSingle()
   fuelError.value = !!error
-  if (!error) fuelSetting.value = Number(data?.freelance_fuel_amount ?? 0)
+  if (!error) {
+    fuelSetting.value = Number(data?.freelance_fuel_amount ?? 0)
+    fuelDefault.value = data?.freelance_fuel_default ?? true
+  }
+  if (!error) freelance.fuel = fuelTicked()
 }
 const isHandover = computed(() => callRow.value?.queue_status === 'IN_SERVICE')
 
@@ -374,7 +381,7 @@ function openCall(r: Row) {
   callRow.value = r
   offShift.value = null
   callKind.value = 'regular'
-  Object.assign(freelance, { name: '', fuel: false })
+  Object.assign(freelance, { name: '', fuel: fuelTicked() })
   callDialog.value = true
   loadFuelSetting()
 }

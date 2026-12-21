@@ -75,6 +75,7 @@ export type Database = {
           cancellation_cutoff_hours: number
           large_expense_threshold: number
           freelance_fuel_amount: number
+          freelance_fuel_default: boolean
           staff_pin_max_attempts: number
           staff_pin_lockout_minutes: number
           staff_idle_lock_minutes: number
@@ -95,6 +96,7 @@ export type Database = {
           cancellation_cutoff_hours?: number
           large_expense_threshold?: number
           freelance_fuel_amount?: number
+          freelance_fuel_default?: boolean
           staff_pin_max_attempts?: number
           staff_pin_lockout_minutes?: number
           staff_idle_lock_minutes?: number
@@ -103,6 +105,7 @@ export type Database = {
           cancellation_cutoff_hours?: number
           large_expense_threshold?: number
           freelance_fuel_amount?: number
+          freelance_fuel_default?: boolean
           staff_pin_max_attempts?: number
           staff_pin_lockout_minutes?: number
           staff_idle_lock_minutes?: number

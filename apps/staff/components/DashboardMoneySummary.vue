@@ -2,7 +2,7 @@
 // สรุปการเงินของสาขา (OWNER): รายได้ · รายจ่าย (รวมค่าแรง/ค่าน้ำมันหมอวิ่ง) · ยอดสุทธิ · ลูกค้าแยกตามประเภทหมอ
 // ข้อมูลจาก RPC branch_money_summary (migration 045) — สูตรรายได้/รายจ่ายเดียวกับหน้ารายงานการเงิน
 import { ReceiptText, TrendingUp, Users, Wallet } from '@lucide/vue'
-import { addDays, bangkokToday, formatBaht } from '@ifeew/shared'
+import { bangkokDateLong, bangkokIso, bangkokToday, formatBaht } from '@ifeew/shared'
 
 interface MoneySummary {
   revenue: number
@@ -18,24 +18,22 @@ interface MoneySummary {
 const props = defineProps<{ branchId: string; tick?: number }>()
 const supabase = useSupabaseClient()
 
-const period = ref<'today' | '7d' | 'month'>('today')
+// วันที่เลือกดู: ค่าว่าง = วันนี้ (ข้ามเที่ยงคืนแล้วเลื่อนตามเอง)
+const chosen = defineModel<string>({ default: '' })
+const day = computed({
+  get: () => chosen.value || bangkokToday(),
+  set: (value: string) => { chosen.value = value >= bangkokToday() ? '' : value },
+})
 const data = ref<MoneySummary | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)
-
-const range = computed(() => {
-  const today = bangkokToday()
-  if (period.value === '7d') return { from: addDays(today, -6), to: today }
-  if (period.value === 'month') return { from: `${today.slice(0, 8)}01`, to: today }
-  return { from: today, to: today }
-})
 
 let seq = 0
 async function load() {
   const s = ++seq
   loading.value = true
   try {
-    const res = await must(supabase.rpc('branch_money_summary', { p_branch_id: props.branchId, p_from: range.value.from, p_to: range.value.to }))
+    const res = await must(supabase.rpc('branch_money_summary', { p_branch_id: props.branchId, p_from: day.value, p_to: day.value }))
     if (s === seq) {
       data.value = res as unknown as MoneySummary
       error.value = null
@@ -46,7 +44,7 @@ async function load() {
     if (s === seq) loading.value = false
   }
 }
-watch([() => props.branchId, period], load, { immediate: true })
+watch([() => props.branchId, chosen], load, { immediate: true })
 watch(() => props.tick, load) // realtime จากแดชบอร์ด (คิว/บิลเปลี่ยน)
 useLiveInterval(load, 60_000)
 
@@ -99,19 +97,15 @@ const tiles = computed(() => {
     },
   ] as Array<{ key: string; label: string; icon: unknown; value: string; note: string; noteInk?: string; lines: Array<{ label: string; value: string }>; box: string; ink: string }>
 })
-const periodLabel = computed(() => ({ today: 'วันนี้', '7d': ' 7 วันล่าสุด', month: 'เดือนนี้' })[period.value])
+const periodLabel = computed(() => (chosen.value ? ` ${bangkokDateLong(bangkokIso(chosen.value, '12:00'))}` : 'วันนี้'))
 </script>
 
 <template>
   <section class="rounded-xl border border-border bg-card p-4 shadow-soft sm:p-5" aria-labelledby="money-h">
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
       <h2 id="money-h" class="m-0 text-[15px] font-semibold">สรุปการเงิน{{ periodLabel }}</h2>
-      <!-- มือถือ: เต็มแถว ปุ่มแบ่งเท่ากัน กดด้วยนิ้วโป้งได้ง่าย -->
-      <SegmentedControl
-        v-model="period"
-        :items="[{ value: 'today', label: 'วันนี้' }, { value: '7d', label: '7 วัน' }, { value: 'month', label: 'เดือนนี้' }]"
-        label="ช่วงเวลา"
-      />
+      <!-- มือถือ: เต็มแถว -->
+      <DayStepper v-model="day" class="w-full sm:w-72" />
     </div>
 
     <Alert v-if="error" variant="destructive" class="mb-4"><AlertDescription>{{ error }}</AlertDescription></Alert>

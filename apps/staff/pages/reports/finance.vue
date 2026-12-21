@@ -1,10 +1,15 @@
 <script setup lang="ts">
-// OWNER: รายงานการเงิน (รายวัน/เดือน/ปี, รายสาขา) + รายจ่ายผิดปกติ — ส่งออก CSV
+// OWNER: รายงานการเงิน (รายวัน/สัปดาห์ = แถบเลือกวัน + งานที่เสร็จ · รายเดือน/ปี = ช่วงวันที่, รายสาขา) + รายจ่ายผิดปกติ — ส่งออก CSV
 import { Download } from '@lucide/vue'
 import {
   abnormalFlagLabels,
+  addDays,
+  bangkokDateLong,
+  bangkokIso,
+  bangkokTime,
   bangkokToday,
   formatBaht,
+  mondayOf,
   toCsv,
   type AbnormalExpenseRow,
   type FinanceReport,
@@ -20,7 +25,20 @@ const tab = ref<'finance' | 'abnormal'>('finance')
 const branchId = ref<string | null>(null)
 const from = ref(`${bangkokToday().slice(0, 7)}-01`)
 const to = ref(bangkokToday())
-const group = ref<'DAY' | 'MONTH' | 'YEAR'>('DAY')
+const group = ref<'DAY' | 'WEEK' | 'MONTH' | 'YEAR'>('DAY')
+const picked = ref(bangkokToday())
+// รายวัน/สัปดาห์: ดูทีละช่วงตามที่แตะบนแถบ · รายเดือน/ปี: ใช้ตัวกรองช่วงวันที่
+const byStrip = computed(() => tab.value === 'finance' && (group.value === 'DAY' || group.value === 'WEEK'))
+const range = computed(() => {
+  if (!byStrip.value) return { from: from.value, to: to.value }
+  if (group.value === 'DAY') return { from: picked.value, to: picked.value }
+  const monday = mondayOf(picked.value)
+  const sunday = addDays(monday, 6)
+  const today = bangkokToday()
+  return { from: monday, to: sunday > today ? today : sunday }
+})
+const jobs = ref<DoneJob[] | null>(null)
+const jobsError = ref<string | null>(null)
 const report = ref<FinanceReport | null>(null)
 const abnormal = ref<AbnormalExpenseRow[]>([])
 const loading = ref(false)
@@ -44,27 +62,71 @@ const profitAll = computed(() =>
     : 0,
 )
 
+// กันผลของวันก่อนหน้ามาทับ เมื่อกดเลื่อนวันเร็ว ๆ
+let seq = 0
 async function load() {
   if (!company.value) return
+  const s = ++seq
+  const { from: start, to: end } = range.value
   loading.value = true
   try {
     if (tab.value === 'finance') {
-      report.value = (await must(supabase.rpc('finance_report', {
-        p_company_id: company.value.company_id, p_branch_id: branchId.value, p_from: from.value, p_to: to.value, p_group: group.value,
+      const data = (await must(supabase.rpc('finance_report', {
+        p_company_id: company.value.company_id, p_branch_id: branchId.value, p_from: start, p_to: end,
+        p_group: group.value === 'WEEK' ? 'DAY' : group.value,
       }))) as unknown as FinanceReport
+      if (s === seq) report.value = data
     } else {
-      abnormal.value = (await must(supabase.rpc('abnormal_expenses', {
-        p_company_id: company.value.company_id, p_from: from.value, p_to: to.value,
+      const data = (await must(supabase.rpc('abnormal_expenses', {
+        p_company_id: company.value.company_id, p_from: start, p_to: end,
       }))) as unknown as AbnormalExpenseRow[]
+      if (s === seq) abnormal.value = data
     }
-    error.value = null
+    if (s === seq) error.value = null
   } catch (e) {
+    if (s !== seq) return
+    report.value = null
     error.value = errorText(e, 'โหลดรายงานไม่สำเร็จ')
   } finally {
-    loading.value = false
+    if (s === seq) loading.value = false
   }
 }
-watch([tab, branchId, from, to, group, () => company.value?.company_id], load, { immediate: true })
+watch([tab, branchId, () => range.value.from, () => range.value.to, group, () => company.value?.company_id], load, { immediate: true })
+
+// งานที่ทำสำเร็จของช่วงที่เลือก (กระดานคิวทีละวันทีละสาขา) + ทิปของแต่ละงาน
+const jobTips = computed(() => (jobs.value ?? []).reduce((sum, j) => sum + j.tipCash + j.tipTransfer, 0))
+let jobSeq = 0
+async function loadJobs() {
+  const s = ++jobSeq
+  jobs.value = null
+  jobsError.value = null
+  if (!byStrip.value || !branches.value.length) return
+  const { from: start, to: end } = range.value
+  const targets = branches.value.filter((b) => !branchId.value || b.branch_id === branchId.value)
+  try {
+    const all = await fetchDoneJobs(supabase, targets, start, end)
+    // ทิปผูกกับ (บิลของกลุ่ม, หมอ) ไม่ผูกกับรายการ: หมอคนเดียวทำหลายรายการในกลุ่ม ให้แสดงที่รายการแรกที่เสร็จ
+    const orderIds = [...new Set(all.map((j) => j.orderId))]
+    const invoices = orderIds.length
+      ? await must(supabase.from('invoices').select('id, service_order_id').in('service_order_id', orderIds).neq('status', 'VOID'))
+      : []
+    const orderOf = new Map((invoices ?? []).map((v) => [v.id, v.service_order_id]))
+    const tips = orderOf.size
+      ? await must(supabase.from('tips').select('invoice_id, employee_id, amount, method')
+        .in('invoice_id', [...orderOf.keys()]).neq('status', 'VOID'))
+      : []
+    for (const t of tips ?? []) {
+      const job = all.findLast((j) => j.orderId === orderOf.get(t.invoice_id ?? '') && j.employeeId === t.employee_id)
+      if (!job) continue
+      if (t.method === 'CASH') job.tipCash += Number(t.amount)
+      else job.tipTransfer += Number(t.amount)
+    }
+    if (s === jobSeq) jobs.value = all
+  } catch (e) {
+    if (s === jobSeq) jobsError.value = errorText(e, 'โหลดรายการงานไม่สำเร็จ')
+  }
+}
+watch([byStrip, branchId, () => range.value.from, () => range.value.to, () => branches.value.length], loadJobs, { immediate: true })
 
 function download(name: string, csv: string) {
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
@@ -76,7 +138,7 @@ function download(name: string, csv: string) {
 }
 function exportCsv() {
   if (tab.value === 'finance' && report.value) {
-    download(`finance_${from.value}_${to.value}.csv`,
+    download(`finance_${range.value.from}_${range.value.to}.csv`,
       toCsv([['period', 'งวด'], ['branch_name', 'สาขา'], ...cols], report.value.rows as unknown as Array<Record<string, unknown>>))
   } else {
     download(`abnormal_expenses_${from.value}_${to.value}.csv`, toCsv(
@@ -104,19 +166,67 @@ function exportCsv() {
       <FilterRow v-if="tab === 'finance'" label="สาขา">
         <SelectField v-model="branchId" :items="branchItems" aria-label="สาขา" class="w-full sm:w-64" />
       </FilterRow>
-      <FilterRow label="ช่วงวันที่">
+      <FilterRow v-if="!byStrip" label="ช่วงวันที่">
         <DateRangeFilter v-model:from="from" v-model:to="to" :presets="['month', 'last-month', 'year']" />
       </FilterRow>
-      <FilterRow v-if="tab === 'finance'" label="แสดงเป็น">
-        <SegmentedControl v-model="group" :items="[{ value: 'DAY', label: 'รายวัน' }, { value: 'MONTH', label: 'รายเดือน' }, { value: 'YEAR', label: 'รายปี' }]" label="จัดกลุ่ม" fill />
-      </FilterRow>
     </FilterPanel>
+
+    <div v-if="tab === 'finance'" class="mb-4 grid max-w-xl gap-4">
+      <SegmentedControl
+        v-model="group"
+        :items="[{ value: 'DAY', label: 'รายวัน' }, { value: 'WEEK', label: 'รายสัปดาห์' }, { value: 'MONTH', label: 'รายเดือน' }, { value: 'YEAR', label: 'รายปี' }]"
+        label="ดูเป็น"
+        fill
+      />
+      <FinanceDateStrip v-if="group === 'DAY' || group === 'WEEK'" v-model="picked" :unit="group" />
+    </div>
 
     <Alert v-if="error" variant="destructive" class="mb-4"><AlertDescription>{{ error }}</AlertDescription></Alert>
     <LoadingBar v-if="loading" class="mb-3" />
 
     <div v-if="tab === 'finance' && report" class="grid gap-6">
-      <SectionCard flush>
+      <template v-if="byStrip">
+        <!-- ยอดของวัน/สัปดาห์ที่เลือก -->
+        <SectionCard class="max-w-xl">
+          <p class="m-0 text-[15px] text-muted-foreground">ยอดรายได้สุทธิ</p>
+          <p class="num m-0 text-5xl font-semibold text-heading">{{ formatBaht(totals.net_revenue ?? 0) }}</p>
+          <p class="mt-2 mb-0 text-sm text-muted-foreground">กำไรเบื้องต้น <span class="num text-lg font-semibold" :class="(totals.gross_profit ?? 0) < 0 ? 'text-danger-ink' : 'text-heading'">{{ formatBaht(totals.gross_profit ?? 0) }}</span></p>
+          <dl v-if="cols.some(([k]) => k !== 'gross_profit' && k !== 'net_revenue' && totals[k])" class="mt-4 mb-0 grid grid-cols-2 gap-x-6 gap-y-2 border-t border-border pt-4 text-sm sm:grid-cols-3">
+            <div v-for="[k, l] in cols.filter(([k]) => k !== 'gross_profit' && k !== 'net_revenue' && totals[k])" :key="k" class="grid gap-0.5">
+              <dt class="text-[13px] text-muted-foreground">{{ l }}</dt>
+              <dd class="num m-0 font-semibold text-heading">{{ formatBaht(totals[k] ?? 0) }}</dd>
+            </div>
+          </dl>
+        </SectionCard>
+
+        <section class="max-w-xl" aria-label="งานที่ทำสำเร็จ">
+          <Alert v-if="jobsError" variant="destructive"><AlertDescription>{{ jobsError }}</AlertDescription></Alert>
+          <LoadingBar v-else-if="!jobs" />
+          <template v-else>
+            <h2 class="mt-0 mb-3 text-lg font-semibold text-heading"><span class="num">{{ jobs.length }}</span> งานที่ทำสำเร็จ<span v-if="jobTips" class="text-sm font-normal text-muted-foreground"> · ทิปรวม <span class="num">{{ formatBaht(jobTips) }}</span></span></h2>
+            <SectionCard v-if="jobs.length" flush>
+              <ul class="m-0 grid list-none divide-y divide-border p-0">
+                <li v-for="j in jobs" :key="j.id" class="flex items-start justify-between gap-3 px-4 py-3 sm:px-5">
+                  <div class="min-w-0">
+                    <p class="m-0 font-medium text-heading">{{ j.service }}</p>
+                    <p class="m-0 text-sm text-muted-foreground">
+                      <template v-if="group === 'WEEK'">{{ bangkokDateLong(bangkokIso(j.date, '12:00')) }} · </template>
+                      <span v-if="j.at" class="num">{{ bangkokTime(j.at) }} · </span>คิว <span class="num">{{ j.queue }}</span> · {{ j.therapist }}<template v-if="!branchId && branches.length > 1"> · {{ j.branch }}</template>
+                    </p>
+                  </div>
+                  <div class="shrink-0 text-right">
+                    <p class="num m-0 font-semibold text-heading">{{ formatBaht(j.price) }}</p>
+                    <p v-if="j.tipCash" class="m-0 text-sm font-medium text-heading">ทิป <span class="num">{{ formatBaht(j.tipCash) }}</span> เงินสด</p>
+                    <p v-if="j.tipTransfer" class="m-0 text-sm font-medium text-heading">ทิป <span class="num">{{ formatBaht(j.tipTransfer) }}</span> โอน</p>
+                  </div>
+                </li>
+              </ul>
+            </SectionCard>
+          </template>
+        </section>
+      </template>
+
+      <SectionCard v-else flush>
         <!-- งวดละรายการ: หัว = งวด + สาขา | กำไรเบื้องต้น · ด้านล่าง = ตัวเลขย่อย (ซ่อนช่องที่เป็น 0) -->
         <p v-if="!report.rows.length" class="m-0 px-4 py-10 text-center text-sm text-muted-foreground">ไม่มีข้อมูลในช่วงนี้</p>
         <ul v-else class="m-0 grid list-none divide-y divide-border p-0">
@@ -147,6 +257,15 @@ function exportCsv() {
           </li>
         </ul>
       </SectionCard>
+
+      <FinanceTherapists
+        v-if="byStrip && jobs && company"
+        :company-id="company.company_id"
+        :branch-id="branchId"
+        :from="range.from"
+        :to="range.to"
+        :jobs="jobs"
+      />
 
       <SectionCard title="สรุปกำไร" class="max-w-xl">
         <dl class="m-0 grid gap-2 text-[15px]">

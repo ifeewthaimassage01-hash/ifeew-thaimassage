@@ -1,17 +1,16 @@
 <script setup lang="ts">
-// ค่าแรงหมอวันนี้ (OWNER): ตัวกรองสาขา + ประเภท (หมอประจำ/หมอวิ่ง)
+// ค่าแรงหมอของวันที่เลือกบนแดชบอร์ด (OWNER): ตัวกรองสาขา
 //   รวม = ค่ามือ + ประกันมือ + ทิป (ไม่แสดงรายการปรับ) · ทิปแสดงเฉพาะเมื่อมียอด
 //   ช่องละคน (grid แบบเดียวกับเตียงและอุปกรณ์): ชื่อ · ค่าแรงตัวใหญ่ · งาน/ค่ามือ/ประกันมือ/ทิป เฉพาะที่มี
 //   ข้อมูลจาก therapist_work_summary (migration 073/075)
 import { ChevronRight } from '@lucide/vue'
-import { bangkokToday, formatBaht, tipMethodText, type TherapistSummaryRow } from '@ifeew/shared'
+import { bangkokDateLong, bangkokIso, bangkokToday, formatBaht, tipMethodText, type TherapistSummaryRow } from '@ifeew/shared'
 
-const props = defineProps<{ branchId: string; tick?: number }>()
+const props = defineProps<{ branchId: string; day?: string; tick?: number }>() // day ว่าง = วันนี้
 const supabase = useSupabaseClient()
 const { company, branches } = useAccess()
 
 const branch = ref<string | null>(null) // null = ทุกสาขา
-const kind = ref<'ALL' | 'REGULAR' | 'WALK_IN'>('ALL')
 const rows = ref<TherapistSummaryRow[] | null>(null)
 const error = ref<string | null>(null)
 
@@ -19,10 +18,10 @@ let seq = 0
 async function load() {
   if (!company.value) return
   const s = ++seq
-  const today = bangkokToday()
+  const date = props.day || bangkokToday()
   try {
     const res = await must(supabase.rpc('therapist_work_summary', {
-      p_company_id: company.value.company_id, p_branch_id: branch.value, p_from: today, p_to: today,
+      p_company_id: company.value.company_id, p_branch_id: branch.value, p_from: date, p_to: date,
     }))
     if (s === seq) {
       rows.value = res as unknown as TherapistSummaryRow[]
@@ -33,6 +32,8 @@ async function load() {
   }
 }
 watch([branch, () => company.value?.company_id], load, { immediate: true })
+// เปลี่ยนวัน: ล้างยอดเดิมก่อน ไม่ให้ยอดของวันอื่นค้างใต้หัวข้อใหม่
+watch(() => props.day, () => { rows.value = null; load() })
 watch(() => props.tick, load) // realtime จากแดชบอร์ด
 useLiveInterval(load, 60_000)
 
@@ -40,16 +41,10 @@ const n = (v: unknown) => Number(v) || 0
 const pay = (r: TherapistSummaryRow) => n(r.fee_estimate) + n(r.guarantee) + n(r.tips)
 
 const branchItems = computed(() => [{ value: null, title: 'ทุกสาขา' }, ...branches.value.map((b) => ({ value: b.branch_id, title: b.name }))])
-const kindItems = [
-  { value: 'ALL', title: 'ทุกประเภท' },
-  { value: 'REGULAR', title: 'หมอประจำ' },
-  { value: 'WALK_IN', title: 'หมอวิ่ง' },
-]
 
 // เรียงตามรวม (ไม่นับรายการปรับ) มากไปน้อย
 const shown = computed(() =>
   (rows.value ?? [])
-    .filter((r) => kind.value === 'ALL' || (r.kind ?? 'REGULAR') === kind.value)
     .filter((r) => pay(r) > 0 || n(r.services) > 0)
     .sort((a, b) => pay(b) - pay(a) || a.nickname.localeCompare(b.nickname, 'th')),
 )
@@ -60,8 +55,16 @@ const totals = computed(() => ({
   tips: shown.value.reduce((s, r) => s + n(r.tips), 0),
   pay: shown.value.reduce((s, r) => s + pay(r), 0),
 }))
-const rowKey = (r: TherapistSummaryRow) => r.employee_id ?? `walkin:${r.nickname}`
-const emptyText = computed(() => (rows.value?.length ? 'ไม่มีหมอประเภทนี้ทำงานวันนี้' : 'วันนี้ยังไม่มีหมอทำงาน'))
+const rowKey = (r: TherapistSummaryRow) => r.employee_id ?? `walk-${r.nickname}`
+// กดการ์ด = เปิดรายละเอียดของหมอคนนั้นในวันที่เลือก
+const picked = ref<TherapistSummaryRow | null>(null)
+const open = ref(false)
+function show(r: TherapistSummaryRow) {
+  picked.value = r
+  open.value = true
+}
+const dayLabel = computed(() => (props.day ? ` ${bangkokDateLong(bangkokIso(props.day, '12:00'))}` : 'วันนี้'))
+const emptyText = computed(() => (props.day ? 'ไม่มีหมอทำงานในวันที่เลือก' : 'วันนี้ยังไม่มีหมอทำงาน'))
 
 // มือถือ: แสดงเฉพาะยอดที่มี (งานแสดงเสมอ)
 function mobileParts(r: TherapistSummaryRow) {
@@ -75,10 +78,10 @@ function mobileParts(r: TherapistSummaryRow) {
 
 <template>
   <section class="rounded-xl border border-border bg-card shadow-soft" aria-labelledby="pay-h">
-    <!-- หัว: คำตอบก่อน (ยอดรวมวันนี้ตัวใหญ่) แล้วจึงตัวกรอง -->
+    <!-- หัว: คำตอบก่อน (ยอดรวมของวันตัวใหญ่) แล้วจึงตัวกรอง -->
     <div class="flex flex-wrap items-end justify-between gap-4 border-b border-border p-4 sm:px-5">
       <div class="grid gap-1">
-        <h2 id="pay-h" class="m-0 text-[15px] font-semibold text-muted-foreground">ค่าแรงหมอวันนี้</h2>
+        <h2 id="pay-h" class="m-0 text-[15px] font-semibold text-muted-foreground">ค่าแรงหมอ{{ dayLabel }}</h2>
         <p v-if="rows" class="num m-0 text-3xl leading-none font-semibold text-heading" aria-live="polite">{{ formatBaht(totals.pay) }}</p>
         <Skeleton v-else class="h-8 w-28" />
         <p v-if="shown.length" class="m-0 text-sm text-muted-foreground">
@@ -86,10 +89,7 @@ function mobileParts(r: TherapistSummaryRow) {
         </p>
       </div>
       <!-- สาขาเดียว = ไม่ต้องมีตัวเลือกสาขา (ประหยัดแถวบนมือถือ) -->
-      <div class="grid w-full gap-2 sm:w-auto" :class="branches.length > 1 ? 'grid-cols-2 sm:grid-cols-[11rem_10rem]' : 'sm:w-40'">
-        <SelectField v-if="branches.length > 1" v-model="branch" :items="branchItems" aria-label="สาขา" />
-        <SelectField v-model="kind" :items="kindItems" aria-label="ประเภทหมอ" />
-      </div>
+      <SelectField v-if="branches.length > 1" v-model="branch" :items="branchItems" aria-label="สาขา" class="w-full sm:w-44" />
     </div>
 
     <p v-if="error" class="m-0 p-5 text-sm text-danger-ink">{{ error }}</p>
@@ -100,7 +100,7 @@ function mobileParts(r: TherapistSummaryRow) {
       <li
         v-for="r in shown"
         :key="rowKey(r)"
-        class="grid content-start gap-2 rounded-lg border p-3"
+        class="relative grid content-start gap-2 rounded-lg border p-3 transition-colors hover:border-brand-accent"
         :class="r.kind === 'WALK_IN' ? 'border-dashed border-brand-accent/60 bg-card' : 'border-border bg-muted/40'"
       >
         <span class="flex items-center gap-2">
@@ -121,6 +121,12 @@ function mobileParts(r: TherapistSummaryRow) {
           </div>
         </dl>
         <p v-if="tipMethodText(r)" class="m-0 text-xs text-muted-foreground">ทิป: {{ tipMethodText(r) }}</p>
+        <button
+          type="button"
+          class="absolute inset-0 cursor-pointer rounded-lg border-0 bg-transparent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+          :aria-label="`ดูรายละเอียดของ ${r.nickname}`"
+          @click="show(r)"
+        />
       </li>
     </ul>
     <NuxtLink
@@ -129,5 +135,14 @@ function mobileParts(r: TherapistSummaryRow) {
     >
       ดูค่าแรงย้อนหลัง <ChevronRight class="size-4" aria-hidden="true" />
     </NuxtLink>
+    <TherapistDayDialog
+      v-if="picked && company"
+      v-model:open="open"
+      :company-id="company.company_id"
+      :branch-id="branch"
+      :date="day || bangkokToday()"
+      :person-key="rowKey(picked)"
+      :name="picked.nickname"
+    />
   </section>
 </template>
