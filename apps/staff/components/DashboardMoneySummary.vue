@@ -3,7 +3,7 @@
 // ยอดจาก RPC branch_money_summary (สูตรเดียวกับหน้ารายงานการเงิน) · รายคนจาก therapist_work_summary
 // ทิปเป็นเงินของหมอ: รวมให้ในยอดรายคน แต่ไม่นับในรายได้และยอดสุทธิ
 import { HandCoins, ReceiptText, TrendingUp, Wallet } from '@lucide/vue'
-import { bangkokDateLong, bangkokIso, bangkokToday, formatBaht, type TherapistSummaryRow } from '@ifeew/shared'
+import { bangkokDateLong, bangkokIso, bangkokToday, formatBaht, type FinanceReport, type TherapistSummaryRow } from '@ifeew/shared'
 
 interface MoneySummary {
   revenue: number
@@ -28,6 +28,7 @@ const day = computed({
 })
 const data = ref<MoneySummary | null>(null)
 const staff = ref<TherapistSummaryRow[]>([])
+const received = ref({ cash: 0, transfer: 0, deposit: 0, refunds: 0 }) // รายได้แยกตามวิธีรับเงิน
 const walkInFuel = ref<Record<string, number>>({}) // ค่าน้ำมันต่อชื่อหมอวิ่ง
 const loading = ref(false)
 const error = ref<string | null>(null)
@@ -39,9 +40,10 @@ async function load() {
   loading.value = true
   try {
     const range = { p_from: day.value, p_to: day.value }
-    const [money, people] = await Promise.all([
+    const [money, people, report] = await Promise.all([
       must(supabase.rpc('branch_money_summary', { p_branch_id: props.branchId, ...range })),
       must(supabase.rpc('therapist_work_summary', { p_company_id: company.value.company_id, p_branch_id: props.branchId, ...range })),
+      must(supabase.rpc('finance_report', { p_company_id: company.value.company_id, p_branch_id: props.branchId, p_group: 'DAY', ...range })),
     ])
     // ค่าน้ำมันรายคนไม่อยู่ในสรุปค่าแรง: รวมจากงานที่เสร็จ (เฉพาะวันที่มีหมอวิ่ง)
     const fuel: Record<string, number> = {}
@@ -52,6 +54,12 @@ async function load() {
       }
     }
     if (s === seq) {
+      const rows = (report as unknown as FinanceReport).rows
+      const sum = (pick: (r: (typeof rows)[number]) => unknown) => rows.reduce((t, r) => t + n(pick(r)), 0)
+      received.value = {
+        cash: sum((r) => r.cash_sales), transfer: sum((r) => r.transfer_sales) + sum((r) => r.qr_sales),
+        deposit: sum((r) => r.deposit_applied), refunds: sum((r) => r.refunds),
+      }
       walkInFuel.value = fuel
       data.value = money as unknown as MoneySummary
       staff.value = people as unknown as TherapistSummaryRow[]
@@ -136,7 +144,14 @@ const tiles = computed(() => {
       key: 'net', label: 'ยอดเงินสุทธิ', icon: Wallet, value: money(net),
       box: net < 0 ? 'border-danger/30 bg-danger-soft/60' : 'border-success/30 bg-success-soft/60',
       ink: net < 0 ? 'text-danger-ink' : 'text-success-ink',
-      note: tipsTotal.value ? 'รายได้ − ค่าแรง − ค่าใช้จ่าย (ไม่หักทิป)' : 'รายได้ − ค่าแรง − ค่าใช้จ่าย', lines: [] as Line[],
+      note: net < 0 ? 'รายจ่ายมากกว่ารายได้' : '',
+      // เงินที่รับเข้ามาวันนั้น (ก่อนหักค่าแรง/ค่าใช้จ่าย — ระบบไม่ได้เก็บว่าจ่ายออกด้วยวิธีไหนครบทุกรายการ)
+      lines: [
+        { key: 'cash', label: 'รับเงินสด', value: money(received.value.cash) },
+        { key: 'transfer', label: 'รับเงินโอน', value: money(received.value.transfer) },
+        ...(received.value.deposit ? [{ key: 'deposit', label: 'มัดจำที่หัก', value: money(received.value.deposit) }] : []),
+        ...(received.value.refunds ? [{ key: 'refunds', label: 'คืนเงิน', value: money(-received.value.refunds) }] : []),
+      ] as Line[],
     },
   ]
 })
