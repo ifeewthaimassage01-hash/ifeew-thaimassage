@@ -19,7 +19,8 @@ import {
   type Database,
   type FinanceBoard,
   addDays,
-  bangkokToday
+  bangkokToday,
+  type InvoiceView
 } from '@ifeew/shared'
 
 
@@ -233,6 +234,25 @@ const detailFields = computed(() => {
     ['หมายเหตุ', r.order.note],
     ['เหตุผลที่ยกเลิก', r.queue_status === 'CANCELLED' ? r.cancel_reason : null],
   ].filter((f): f is [string, string] => !!f[1])
+})
+
+// สลิปของบิล: โหลดเมื่อเปิดหน้าต่าง แสดงเป็นรูปย่อ แตะดูรูปเต็มซ้อนในหน้าเดิม
+const detailSlips = ref<Array<{ id: string; url: string }>>([])
+const viewingSlip = ref<string | null>(null)
+watch(() => detailInvoice.value?.invoice_id, async (id) => {
+  detailSlips.value = []
+  viewingSlip.value = null
+  if (!id) return
+  try {
+    const bill = (await must(supabase.rpc('pos_invoice', { p_invoice_id: id }))) as unknown as InvoiceView
+    const slips = await Promise.all(bill.payments.filter((p) => p.slip_path).map(async (p) => ({
+      id: p.payment_id,
+      url: (await callEdge<{ url: string }>('payment-slip-url', { slip_path: p.slip_path })).url,
+    })))
+    if (detailInvoice.value?.invoice_id === id) detailSlips.value = slips
+  } catch {
+    // ไม่มีรูปย่อก็ยังดูสลิปได้จากปุ่ม “รายละเอียดบิล”
+  }
 })
 
 // สถานะ (ป้ายสีบนหัว) และเวลาจริงของคิว เรียงตามลำดับที่เกิด
@@ -848,16 +868,16 @@ async function submitClock(pin: string) {
 
     <!-- รายละเอียดคิว -->
     <Dialog :open="!!detail" @update:open="(v) => !v && (detailId = null)">
-      <DialogContent v-if="detail" class="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-md">
+      <DialogContent v-if="detail" class="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] gap-3 p-4 sm:max-w-md">
         <DialogHeader>
           <DialogTitle>คิว <span class="num">{{ formatQueueNumber(detail.queue_number) }}</span></DialogTitle>
           <DialogDescription>{{ detail.service_name }} {{ formatDuration(detail.duration_minutes) }}</DialogDescription>
         </DialogHeader>
-        <div class="-mx-6 grid grid-cols-1 content-start gap-4 overflow-y-auto px-6">
+        <div class="-mx-4 grid grid-cols-1 content-start gap-2.5 overflow-y-auto px-4">
           <!-- หมอ · ราคา · สถานะ -->
-          <div class="flex items-center gap-3 rounded-xl border border-border bg-muted/40 p-3">
+          <div class="flex items-center gap-2.5 rounded-xl border border-border bg-muted/40 px-3 py-2">
             <span
-              class="grid size-10 shrink-0 place-items-center rounded-full bg-card text-base font-semibold text-primary"
+              class="grid size-8 shrink-0 place-items-center rounded-full bg-card text-sm font-semibold text-primary"
               :class="detail.therapist?.is_freelance && 'border border-dashed border-primary'"
               aria-hidden="true"
             >{{ detail.therapist?.nickname.slice(0, 1) ?? '?' }}</span>
@@ -865,23 +885,23 @@ async function submitClock(pin: string) {
               <p class="m-0 truncate text-[15px] font-semibold text-heading">{{ detail.therapist?.nickname ?? 'ยังไม่มีหมอ' }}</p>
               <p v-if="detail.therapist?.is_freelance" class="m-0 text-xs text-brand-accent">หมอวิ่ง</p>
             </div>
-            <div class="grid shrink-0 justify-items-end gap-1">
-              <span class="num text-xl leading-none font-semibold text-heading">{{ formatBaht(Number(detail.unit_price)) }}</span>
+            <div class="grid shrink-0 justify-items-end gap-0.5">
+              <span class="num text-lg leading-none font-semibold text-heading">{{ formatBaht(Number(detail.unit_price)) }}</span>
               <span class="rounded-full px-2 py-0.5 text-xs font-medium" :class="detailStatus.tone">{{ detailStatus.text }}</span>
             </div>
           </div>
 
           <!-- เวลาจริง: เปิดคิว → เริ่มนวด → นวดเสร็จ -->
           <ol class="m-0 grid list-none grid-cols-3 p-0 text-center">
-            <li v-for="(t, n) in detailTimes" :key="t.label" class="relative grid justify-items-center gap-1">
+            <li v-for="(t, n) in detailTimes" :key="t.label" class="relative grid justify-items-center gap-0.5">
               <span v-if="n" class="absolute top-[5px] right-1/2 h-0.5 w-full" :class="t.time ? 'bg-primary' : 'bg-border'" aria-hidden="true" />
               <span class="relative size-3 rounded-full border-2" :class="t.time ? 'border-primary bg-primary' : 'border-input bg-card'" aria-hidden="true" />
-              <span class="num text-[15px] leading-tight font-semibold text-heading">{{ t.time ?? '-' }}</span>
+              <span class="num text-sm leading-tight font-semibold text-heading">{{ t.time ?? '-' }}</span>
               <span class="text-xs text-muted-foreground">{{ t.label }}</span>
             </li>
           </ol>
 
-          <dl class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
+          <dl class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 text-[13px] leading-5">
             <template v-for="[label, value] in detailFields" :key="label">
               <dt class="text-muted-foreground">{{ label }}</dt>
               <dd class="m-0 text-right font-medium break-words text-heading">{{ value }}</dd>
@@ -894,8 +914,8 @@ async function submitClock(pin: string) {
             </p>
           </div>
           <!-- บิล -->
-          <div v-if="detailInvoice" class="grid gap-2 rounded-xl border border-dashed border-input p-3">
-            <p class="m-0 flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+          <div v-if="detailInvoice" class="grid gap-1.5 rounded-xl border border-dashed border-input p-2">
+            <p class="m-0 flex flex-wrap items-baseline justify-between gap-x-3 text-[13px]">
               <span class="text-muted-foreground">เลขที่บิล</span>
               <span class="num font-medium break-all text-heading">{{ detailInvoice.invoice_number ?? '-' }}</span>
             </p>
@@ -904,11 +924,25 @@ async function submitClock(pin: string) {
                 { label: 'ยอดบิล', value: detailInvoice.total, ink: 'text-heading' },
                 { label: 'รับแล้ว', value: detailInvoice.paid_amount, ink: 'text-success-ink' },
                 { label: 'ค้างชำระ', value: detailInvoice.balance, ink: Number(detailInvoice.balance) > 0 ? 'text-danger-ink' : 'text-muted-foreground' },
-              ]" :key="m.label" class="grid rounded-lg bg-muted/60 px-1 py-1.5">
+              ]" :key="m.label" class="grid rounded-lg bg-muted/60 px-1 py-1">
                 <dt class="text-xs text-muted-foreground">{{ m.label }}</dt>
-                <dd class="num m-0 text-base font-semibold" :class="m.ink">{{ formatBaht(Number(m.value)) }}</dd>
+                <dd class="num m-0 text-sm font-semibold" :class="m.ink">{{ formatBaht(Number(m.value)) }}</dd>
               </div>
             </dl>
+            <!-- รูปสลิปใหญ่พอให้อ่านคร่าว ๆ ได้เลย · แตะเพื่อดูเต็มจอ -->
+            <div v-if="detailSlips.length" class="grid gap-1.5">
+              <button
+                v-for="(slip, n) in detailSlips"
+                :key="slip.id"
+                type="button"
+                class="overflow-hidden rounded-lg border border-border bg-muted focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:outline-none"
+                :aria-label="`ดูสลิปรายการที่ ${n + 1}`"
+                @click="viewingSlip = slip.url"
+              >
+                <img :src="slip.url" alt="สลิปโอนเงิน" class="h-56 w-full object-contain">
+              </button>
+              <p class="m-0 text-center text-xs text-muted-foreground">แตะรูปเพื่อดูเต็มจอ</p>
+            </div>
           </div>
         </div>
         <DialogFooter class="grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-2">
@@ -923,6 +957,9 @@ async function submitClock(pin: string) {
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+    <!-- v-if: สร้างตอนแตะรูป จึงอยู่เหนือหน้าต่างรายละเอียด -->
+    <ImageViewer v-if="viewingSlip" open title="สลิปโอนเงิน" :note="detailInvoice?.invoice_number ?? undefined" :url="viewingSlip" @close="viewingSlip = null" />
 
     <!-- แก้คิววันก่อน (เจ้าของร้าน) -->
     <Dialog v-model:open="pastDialog">

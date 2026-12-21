@@ -47,10 +47,11 @@ function barPath(i: number, v: number): string {
 
 <template>
   <div>
-    <div class="mb-3 flex items-center justify-between gap-3">
-      <h3 class="m-0 text-base font-semibold">{{ title }}</h3>
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+      <h3 class="m-0 min-w-0 text-base font-semibold">{{ title }}</h3>
       <SegmentedControl
         :fill="false"
+        class="ml-auto shrink-0 flex-nowrap"
         :model-value="showTable ? 'table' : 'chart'"
         :items="[{ value: 'chart', label: 'กราฟ' }, { value: 'table', label: 'ตาราง' }]"
         size="sm"

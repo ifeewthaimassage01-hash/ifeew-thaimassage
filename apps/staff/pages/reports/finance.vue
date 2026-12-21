@@ -189,7 +189,7 @@ function exportCsv() {
         <!-- ยอดของวัน/สัปดาห์ที่เลือก -->
         <SectionCard class="max-w-xl">
           <p class="m-0 text-[15px] text-muted-foreground">ยอดรายได้สุทธิ</p>
-          <p class="num m-0 text-5xl font-semibold text-heading">{{ formatBaht(totals.net_revenue ?? 0) }}</p>
+          <p class="num m-0 text-3xl font-semibold text-heading">{{ formatBaht(totals.net_revenue ?? 0) }}</p>
           <p class="mt-2 mb-0 text-sm text-muted-foreground">กำไรเบื้องต้น <span class="num text-lg font-semibold" :class="(totals.gross_profit ?? 0) < 0 ? 'text-danger-ink' : 'text-heading'">{{ formatBaht(totals.gross_profit ?? 0) }}</span></p>
           <FinanceTherapists
             v-if="jobs && company"

@@ -124,10 +124,24 @@ async function save() {
   }
 }
 
+// รูปย่อในรายการ: เซ็น URL ทีเดียวทั้งชุด (bucket เป็น private) · ขอไม่สำเร็จ = แสดงไอคอนแทน
+const thumbs = ref<Record<string, string>>({})
+watch(rows, async (list) => {
+  const paths = list.flatMap((r) => (r.photo_path ? [r.photo_path] : []))
+  if (!paths.length) return
+  const { data } = await supabase.storage.from('expense-photos').createSignedUrls(paths, 3600)
+  thumbs.value = Object.fromEntries((data ?? []).flatMap((d) => (d.path && d.signedUrl ? [[d.path, d.signedUrl]] : [])))
+})
+
+// รูปเต็ม: เปิดเป็นหน้าต่างในหน้าเดิม
+const viewing = ref<{ note: string; url: string | null; failed: boolean } | null>(null)
 async function viewPhoto(r: ExpenseRow) {
   if (!r.photo_path) return
+  const shown = { note: r.note, url: null as string | null, failed: false }
+  viewing.value = shown
   const { data } = await supabase.storage.from('expense-photos').createSignedUrl(r.photo_path, 300)
-  if (data?.signedUrl) window.open(data.signedUrl, '_blank', 'noopener')
+  if (viewing.value?.note !== shown.note) return
+  viewing.value = { note: r.note, url: data?.signedUrl ?? null, failed: !data?.signedUrl }
 }
 
 async function voidExpense(r: ExpenseRow) {
@@ -208,10 +222,19 @@ async function rejectVoid(r: ExpenseRow) {
           <li
             v-for="r in d.rows"
             :key="r.expense_id"
-            class="grid grid-cols-[2.25rem_minmax(0,1fr)_auto_auto] items-center gap-3 border-b border-border/70 px-4 py-2.5 last:border-0"
+            class="grid grid-cols-[2.75rem_minmax(0,1fr)_auto_auto] items-center gap-3 border-b border-border/70 px-4 py-2.5 last:border-0"
             :class="{ 'opacity-55': r.status === 'VOID' }"
           >
-            <span class="grid size-9 place-items-center rounded-full bg-muted text-brand-accent" :title="r.category === 'FREELANCE_FUEL' ? 'ค่าน้ำมันหมอวิ่ง' : 'รายจ่ายร้าน'">
+            <button
+              v-if="r.photo_path && thumbs[r.photo_path]"
+              type="button"
+              class="size-11 overflow-hidden rounded-lg border border-border bg-muted focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:outline-none"
+              :aria-label="`ดูรูปหลักฐาน ${r.note}`"
+              @click="viewPhoto(r)"
+            >
+              <img :src="thumbs[r.photo_path]" alt="" loading="lazy" class="size-full object-cover">
+            </button>
+            <span v-else class="grid size-11 place-items-center rounded-full bg-muted text-brand-accent" :title="r.category === 'FREELANCE_FUEL' ? 'ค่าน้ำมันหมอวิ่ง' : 'รายจ่ายร้าน'">
               <Fuel v-if="r.category === 'FREELANCE_FUEL'" class="size-4" /><ReceiptText v-else class="size-4" />
             </span>
             <div class="min-w-0">
@@ -247,6 +270,15 @@ async function rejectVoid(r: ExpenseRow) {
         </ul>
       </section>
     </div>
+
+    <ImageViewer
+      :open="!!viewing"
+      title="รูปหลักฐาน"
+      :note="viewing?.note"
+      :url="viewing?.url ?? null"
+      :failed="viewing?.failed"
+      @close="viewing = null"
+    />
 
     <Dialog v-model:open="dialog">
       <DialogContent class="max-h-[90dvh] overflow-y-auto sm:max-w-md">
