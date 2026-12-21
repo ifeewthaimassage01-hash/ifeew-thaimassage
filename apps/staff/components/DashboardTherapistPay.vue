@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // ค่าแรงหมอของวันที่เลือกบนแดชบอร์ด (OWNER): ตัวกรองสาขา
-//   รวม = ค่าแรง + ประกันมือ + ทิป (ไม่แสดงรายการปรับ) · ทิปแสดงเฉพาะเมื่อมียอด
+//   รวม = ค่าแรง + ประกันมือ + ทิป + ค่าน้ำมันหมอวิ่ง (ไม่แสดงรายการปรับ) · ทิปแสดงเฉพาะเมื่อมียอด
 //   ช่องละคน (grid แบบเดียวกับเตียงและอุปกรณ์): ชื่อ · ยอดรวมตัวใหญ่ · งาน/ค่าแรง/ประกันมือ/ทิป เฉพาะที่มี
 //   ข้อมูลจาก therapist_work_summary (migration 073/075)
 import { ChevronRight } from '@lucide/vue'
@@ -13,6 +13,8 @@ const { company, branches } = useAccess()
 const branch = ref<string | null>(null) // null = ทุกสาขา
 const rows = ref<TherapistSummaryRow[] | null>(null)
 const error = ref<string | null>(null)
+// ค่าน้ำมันไม่อยู่ในสรุปค่าแรง: รวมจากงานที่เสร็จ (แบบเดียวกับหน้าต่างรายละเอียด) · key เดียวกับ rowKey
+const fuel = ref<Record<string, number>>({})
 
 let seq = 0
 async function load() {
@@ -23,8 +25,18 @@ async function load() {
     const res = await must(supabase.rpc('therapist_work_summary', {
       p_company_id: company.value.company_id, p_branch_id: branch.value, p_from: date, p_to: date,
     }))
+    const list = res as unknown as TherapistSummaryRow[]
+    const sums: Record<string, number> = {}
+    if (list.some((r) => !r.employee_id || r.kind === 'WALK_IN')) {
+      const targets = branches.value.filter((b) => !branch.value || b.branch_id === branch.value)
+      for (const j of await fetchDoneJobs(supabase, targets, date, date)) {
+        const key = j.employeeId ?? `walk-${j.therapist}`
+        if (j.fuel) sums[key] = (sums[key] ?? 0) + j.fuel
+      }
+    }
     if (s === seq) {
-      rows.value = res as unknown as TherapistSummaryRow[]
+      fuel.value = sums
+      rows.value = list
       error.value = null
     }
   } catch (e) {
@@ -38,7 +50,9 @@ watch(() => props.tick, load) // realtime จากแดชบอร์ด
 useLiveInterval(load, 60_000)
 
 const n = (v: unknown) => Number(v) || 0
-const pay = (r: TherapistSummaryRow) => n(r.fee_estimate) + n(r.guarantee) + n(r.tips)
+const rowKey = (r: TherapistSummaryRow) => r.employee_id ?? `walk-${r.nickname}`
+const fuelOf = (r: TherapistSummaryRow) => fuel.value[rowKey(r)] ?? 0
+const pay = (r: TherapistSummaryRow) => n(r.fee_estimate) + n(r.guarantee) + n(r.tips) + fuelOf(r)
 
 const branchItems = computed(() => [{ value: null, title: 'ทุกสาขา' }, ...branches.value.map((b) => ({ value: b.branch_id, title: b.name }))])
 
@@ -55,7 +69,6 @@ const totals = computed(() => ({
   tips: shown.value.reduce((s, r) => s + n(r.tips), 0),
   pay: shown.value.reduce((s, r) => s + pay(r), 0),
 }))
-const rowKey = (r: TherapistSummaryRow) => r.employee_id ?? `walk-${r.nickname}`
 // กดการ์ด = เปิดรายละเอียดของหมอคนนั้นในวันที่เลือก
 const picked = ref<TherapistSummaryRow | null>(null)
 const open = ref(false)
@@ -72,6 +85,7 @@ function mobileParts(r: TherapistSummaryRow) {
   if (n(r.fee_estimate)) out.push({ label: 'ค่าแรง', value: formatBaht(n(r.fee_estimate)) })
   if (n(r.guarantee)) out.push({ label: 'ประกันมือ', value: formatBaht(n(r.guarantee)) })
   if (n(r.tips)) out.push({ label: 'ทิป', value: formatBaht(n(r.tips)) })
+  if (fuelOf(r)) out.push({ label: 'ค่าน้ำมัน', value: formatBaht(fuelOf(r)) })
   return out
 }
 </script>
