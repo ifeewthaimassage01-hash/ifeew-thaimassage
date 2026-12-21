@@ -25,7 +25,7 @@ const maxDate = computed(() => props.max ?? bangkokToday())
 
 <template>
   <div class="grid w-full gap-3">
-    <SegmentedControl v-model="key" :items="items" :label="label" fill />
+    <SegmentedControl v-model="key" :items="items" :label="label" size="sm" fill />
     <div v-if="key === 'custom'" class="grid grid-cols-2 gap-3 sm:max-w-sm">
       <TextField v-model="from" type="date" label="ตั้งแต่" :max="to" />
       <TextField v-model="to" type="date" label="ถึง" :min="from" :max="maxDate" />

@@ -20,7 +20,9 @@ import {
   type FinanceBoard,
   addDays,
   bangkokToday,
-  type InvoiceView
+  type InvoiceView,
+  paymentMethodLabels,
+  type PaymentMethod
 } from '@ifeew/shared'
 
 
@@ -215,6 +217,22 @@ const detail = computed(() => rows.value.find((r) => r.queue_id === detailId.val
 const statusLabel: Record<QueueStatus, string> = {
   WAITING: 'รอเรียก', CALLED: 'เรียกแล้ว', ACCEPTED: 'หมอรับแล้ว', IN_SERVICE: 'กำลังนวด', COMPLETED: 'นวดเสร็จ', CANCELLED: 'ยกเลิก',
 }
+// ลูกค้าจ่ายด้วยอะไร (เงินสด / โอน) ต่อออเดอร์ — แสดงบนการ์ดคิวที่เสร็จแล้ว
+const payMethods = ref(new Map<string, string>())
+watch(finance, async (board) => {
+  const bills = (board?.invoices ?? []).filter((i) => !['DRAFT', 'VOID'].includes(i.status))
+  if (!bills.length) return void (payMethods.value = new Map())
+  const { data, error } = await supabase.from('payments').select('invoice_id, method')
+    .in('invoice_id', bills.map((i) => i.invoice_id)).eq('status', 'SUCCESS')
+  if (error) return // คงของเดิมไว้ รอบรีเฟรชถัดไปโหลดใหม่
+  const map = new Map<string, string>()
+  for (const bill of bills) {
+    const labels = (data ?? []).filter((p) => p.invoice_id === bill.invoice_id).map((p) => paymentMethodLabels[p.method as PaymentMethod])
+    if (labels.length) map.set(bill.service_order_id, [...new Set([...(map.get(bill.service_order_id)?.split(' + ') ?? []), ...labels])].join(' + '))
+  }
+  payMethods.value = map
+})
+
 // บิลของออเดอร์ที่ยังใช้อยู่ (ไม่นับร่างและบิลที่ถูกยกเลิก)
 const detailInvoice = computed(() =>
   (finance.value?.invoices ?? []).find((i) => i.service_order_id === detail.value?.order.order_id && !['DRAFT', 'VOID'].includes(i.status)),
@@ -801,6 +819,7 @@ async function submitClock(pin: string) {
               <!-- นวดเสร็จแล้ว: เวลาที่จบ + ราคาค่าบริการ (ก่อนส่วนลด ไม่รวมทิป) -->
               <p v-if="r.queue_status === 'COMPLETED'" class="m-0 flex flex-wrap items-baseline justify-between gap-x-2 text-[13px] leading-snug text-muted-foreground">
                 <span v-if="r.completed_at">เสร็จ <span class="num">{{ bangkokTime(r.completed_at) }}</span> น.</span>
+                <span v-if="payMethods.get(r.order.order_id)" class="rounded-full bg-secondary px-2 text-xs font-medium text-heading">{{ payMethods.get(r.order.order_id) }}</span>
                 <span class="num ml-auto text-[15px] font-semibold text-heading">{{ formatBaht(Number(r.unit_price)) }}</span>
               </p>
               <p v-if="r.cancel_reason && r.queue_status === 'CANCELLED'" class="m-0 truncate text-[13px] text-danger-ink">ยกเลิก: {{ r.cancel_reason }}</p>

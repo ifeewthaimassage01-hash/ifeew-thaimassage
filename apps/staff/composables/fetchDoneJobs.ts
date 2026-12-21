@@ -2,7 +2,7 @@
 import { addDays, paymentMethodLabels, type Database, type PaymentMethod, type PosBoard } from '@ifeew/shared'
 
 export type DoneJob = {
-  id: string; date: string; at: string | null; startedAt: string | null; branch: string; queue: number
+  id: string; queueId: string; date: string; at: string | null; startedAt: string | null; branch: string; queue: number
   service: string; therapist: string; employeeId: string | null; orderId: string
   price: number; fuel: number; tipCash: number; tipTransfer: number
   method: string // วิธีที่ลูกค้าจ่ายบิลของงานนี้ · ว่าง = ยังไม่จ่าย
@@ -21,7 +21,7 @@ export async function fetchDoneJobs(
     return board.orders.flatMap((o) => o.items
       .filter((i) => i.queue_status === 'COMPLETED' && i.item_status === 'ACTIVE')
       .map((i): DoneJob => ({
-        id: i.item_id, date: d, at: i.completed_at, startedAt: i.started_at, branch: b.name, queue: i.queue_number,
+        id: i.item_id, queueId: i.queue_id, date: d, at: i.completed_at, startedAt: i.started_at, branch: b.name, queue: i.queue_number,
         service: i.service_name, therapist: i.therapist?.nickname ?? '—', employeeId: i.therapist?.employee_id ?? null,
         orderId: o.order_id, price: Number(i.unit_price), fuel: Number(i.therapist?.fuel_amount ?? 0), tipCash: 0, tipTransfer: 0, method: '',
       })))

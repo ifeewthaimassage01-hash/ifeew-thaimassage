@@ -3,6 +3,7 @@ import {
   BedDouble,
   Building2,
   CalendarCheck,
+  ClipboardList,
   ChartColumn,
   FileChartColumn,
   FileText,
@@ -16,7 +17,6 @@ import {
   Store,
   UserCog,
   UserCheck,
-  Users,
   Wallet,
 } from '@lucide/vue'
 
@@ -66,7 +66,7 @@ export function useStaffNav() {
         { to: '/queue', label: 'คิว', icon: ListOrdered },
         { to: '/bookings', label: 'การจอง', icon: CalendarCheck },
         { to: '/expenses', label: 'รายจ่าย', icon: ReceiptText },
-        { to: '/customers', label: 'ลูกค้า', icon: Users },
+        { to: '/customers', label: 'รายการ', icon: ClipboardList },
       ],
     },
     {

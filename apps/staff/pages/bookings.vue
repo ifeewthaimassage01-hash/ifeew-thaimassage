@@ -356,7 +356,7 @@ async function submitCreate() {
 
     <FilterPanel label="ตัวกรองการจอง">
       <FilterRow label="ช่วง">
-        <SegmentedControl v-model="scope" :items="[{ value: 'all', label: 'ทั้งหมด' }, { value: 'day', label: 'รายวัน' }]" label="ช่วงของการจอง" />
+        <SegmentedControl v-model="scope" :items="[{ value: 'all', label: 'ทั้งหมด' }, { value: 'day', label: 'รายวัน' }]" label="ช่วงของการจอง" size="sm" />
       </FilterRow>
       <FilterRow v-if="scope === 'day'" label="วันที่">
         <div class="flex w-full items-center gap-1 rounded-lg border border-border bg-background p-1 sm:w-auto">
@@ -367,7 +367,7 @@ async function submitCreate() {
         <Button v-if="date !== bangkokToday()" variant="ghost" size="sm" @click="date = bangkokToday()">วันนี้</Button>
       </FilterRow>
       <FilterRow label="แสดง">
-        <SegmentedControl v-model="statusFilter" :items="[{ value: 'ACTIVE', label: 'นัดที่ยังไม่จบ' }, { value: 'REVIEW', label: reviewCount ? `รอตรวจสลิป (${reviewCount})` : 'รอตรวจสลิป' }, { value: 'ALL', label: 'ทั้งหมด' }]" label="กรองสถานะ" fill />
+        <SegmentedControl v-model="statusFilter" :items="[{ value: 'ACTIVE', label: 'นัดที่ยังไม่จบ' }, { value: 'REVIEW', label: reviewCount ? `รอตรวจสลิป (${reviewCount})` : 'รอตรวจสลิป' }, { value: 'ALL', label: 'ทั้งหมด' }]" label="กรองสถานะ" size="sm" fill />
       </FilterRow>
     </FilterPanel>
 

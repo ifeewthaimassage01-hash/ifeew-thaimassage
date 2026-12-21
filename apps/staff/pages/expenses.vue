@@ -189,6 +189,7 @@ async function rejectVoid(r: ExpenseRow) {
           v-model="scope"
           :items="[{ value: 'BRANCH', label: branchLabel(activeBranch?.name) }, { value: 'HQ', label: 'สำนักงานใหญ่' }]"
           label="รายจ่ายของ"
+          size="sm"
           fill
         />
       </FilterRow>

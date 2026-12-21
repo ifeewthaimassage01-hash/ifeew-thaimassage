@@ -198,7 +198,7 @@ async function copyPreviousWeek() {
         <Button v-if="monday !== mondayOf(bangkokToday())" variant="ghost" size="sm" @click="monday = mondayOf(bangkokToday())">สัปดาห์นี้</Button>
       </FilterRow>
       <FilterRow label="แสดง">
-        <CheckboxField v-model="showCancelled" label="กะที่ยกเลิก" class="sm:pt-2" />
+        <CheckboxField v-model="showCancelled" label="กะที่ยกเลิก" />
       </FilterRow>
     </FilterPanel>
 
