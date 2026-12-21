@@ -61,7 +61,31 @@ export interface FlexSummary {
   tomorrow_bookings: number
 }
 
+/** ค่าแรงหมอของวัน ส่งเข้ากลุ่มพนักงาน (private.line_pay_data — migration 101) */
+export interface FlexPayPerson {
+  name: string
+  services: number
+  fee: number
+  guarantee: number
+  adjustments: number
+  tips: number
+  fuel: number
+  total: number
+}
+export interface FlexPay {
+  date: string
+  date_label: string
+  branch_name?: string | null
+  company_name?: string
+  regular: FlexPayPerson[]
+  freelance: FlexPayPerson[]
+  regular_total: number
+  freelance_total: number
+  total: number
+}
+
 export type FlexData =
+  | { kind: 'therapist_pay'; pay: FlexPay }
   | { kind: 'confirm' | 'reminder'; booking: FlexBooking | null; link: string | null }
   | { kind: 'summary'; summary: FlexSummary; link: string | null }
   | {
@@ -322,6 +346,43 @@ function summaryBubble(s: FlexSummary, link: string | null): Json {
   }
 }
 
+// ---------------------------------------------------------------------------
+// ค่าแรงหมอของวัน (กลุ่มพนักงาน): รวมจ่ายตัวใหญ่ → หมอประจำ → หมอวิ่ง · คนละชื่อ + ยอด + ที่มาของยอด
+// ---------------------------------------------------------------------------
+function payPerson(p: FlexPayPerson): Json {
+  // ที่มาของยอด: บรรทัดละรายการ เยื้องใต้ชื่อ · รายการที่เป็น 0 ไม่แสดง
+  const line = (label: string, value: string): Json => ({
+    type: 'box', layout: 'horizontal', paddingStart: '10px',
+    contents: [text(label, { color: DRIFT, size: 'xs', flex: 3 }), text(value, { color: DRIFT, size: 'xs', align: 'end', flex: 2 })],
+  })
+  const parts = [['ค่าแรง', p.fee], ['ประกันมือ', p.guarantee], ['รายการปรับ', p.adjustments], ['ทิป', p.tips], ['ค่าน้ำมัน', p.fuel]] as const
+  return {
+    type: 'box', layout: 'vertical', spacing: 'xs', margin: 'md',
+    contents: [
+      row(p.name, signedBaht(p.total), { weight: 'bold' }),
+      line('งาน', String(p.services)),
+      ...parts.filter(([, value]) => Number(value)).map(([label, value]) => line(label, signedBaht(value))),
+    ],
+  }
+}
+
+function payBubble(s: FlexPay): Json {
+  const body: Json[] = [
+    text('รวมจ่ายหมอ', { color: DRIFT }),
+    text(signedBaht(s.total), { size: 'xxl', weight: 'bold', color: COFFEE }),
+  ]
+  for (const [title, people, total] of [['หมอประจำ', s.regular, s.regular_total], ['หมอวิ่ง', s.freelance, s.freelance_total]] as const) {
+    if (!people.length) continue
+    body.push(sep(), row(title, signedBaht(total), { weight: 'bold' }), ...people.map(payPerson))
+  }
+  return {
+    type: 'bubble',
+    size: 'kilo',
+    header: header(`ค่าแรง${thaiDate(s.date)}`, s.branch_name ?? s.company_name ?? null, 'teak'),
+    body: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '16px', backgroundColor: LINEN, contents: body },
+  }
+}
+
 /** การ์ดสรุปสำหรับตอบกลับในแชท (พิมพ์ "สรุป") */
 export function summaryMessage(s: FlexSummary, link: string | null): Json {
   return buildLineMessage(`สรุป${s.date_label} ยอดสุทธิ ${signedBaht(s.total.net)} ลูกค้า ${s.total.customers} คน`, { kind: 'summary', summary: s, link })
@@ -392,6 +453,7 @@ export function buildLineMessage(altText: string, flex: FlexData | null | undefi
     let contents: Json | null = null
     if (flex.kind === 'staff') contents = staffBubble(flex)
     else if (flex.kind === 'summary') contents = summaryBubble(flex.summary, flex.link)
+    else if (flex.kind === 'therapist_pay') contents = payBubble(flex.pay)
     else if (flex.booking) contents = customerBubble(flex.kind, flex.booking, flex.link)
     if (!contents) return plain
     return { type: 'flex', altText: altText.replace(/\s+/g, ' ').slice(0, 400), contents }

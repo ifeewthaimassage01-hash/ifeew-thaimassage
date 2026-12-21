@@ -1255,6 +1255,9 @@ export type Database = {
       line_owner_summary_save: { Args: { p_company_id: string; p_enabled: boolean; p_time: string }; Returns: undefined }
       line_owner_summary_send_now: { Args: { p_company_id: string }; Returns: undefined }
       line_owner_unlink: { Args: { p_company_id: string }; Returns: undefined }
+      line_pay_get: { Args: { p_company_id: string }; Returns: Json }
+      line_pay_save: { Args: { p_company_id: string; p_enabled: boolean; p_time: string }; Returns: undefined }
+      line_pay_send_now: { Args: { p_company_id: string }; Returns: undefined }
       pos_invoice_therapists: { Args: { p_invoice_id: string }; Returns: Json }
       owner_queue_service_options: {
         Args: { p_queue_id: string }

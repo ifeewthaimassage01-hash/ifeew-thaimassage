@@ -675,6 +675,8 @@ watch(companyId, loadAll)
         :branch="sampleBranch"
       />
 
+      <LinePaySummary v-if="companyId" :company-id="companyId" />
+
       <!-- สิ่งที่ส่ง + ตัวอย่าง -->
       <section aria-labelledby="s-send">
         <h2 id="s-send" class="m-0 mb-4 text-xl font-semibold text-heading">ข้อความที่ส่งทาง LINE</h2>
