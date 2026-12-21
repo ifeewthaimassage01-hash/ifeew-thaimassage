@@ -659,7 +659,7 @@ async function submitClock(pin: string) {
 
 <template>
   <div>
-    <PageHeader title="คิววันนี้" description="กด “เริ่มนวด” เพื่อเลือกหมอ · นวดจบแล้วกด “นวดเสร็จแล้ว” แล้วรับเงิน · ยังไม่จ่ายจะค้างไว้ที่ “รอชำระเงิน”">
+    <PageHeader title="คิววันนี้">
       <template #actions>
         <Button v-if="device.token.value" variant="outline" @click="openClock"><Clock /> ลงเวลา</Button>
         <Button v-if="isOwner" variant="outline" @click="openPast"><History /> แก้คิววันก่อน</Button>

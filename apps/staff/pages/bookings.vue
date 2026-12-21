@@ -347,7 +347,7 @@ async function submitCreate() {
 
 <template>
   <div class="mx-auto max-w-4xl">
-    <PageHeader title="การจอง" description="ตรวจสลิปมัดจำและจัดการนัดของลูกค้า กด ⋯ ที่รายการเพื่อยกเลิกหรือเพิ่มหมายเหตุ">
+    <PageHeader title="การจอง">
       <template #actions><Button @click="openCreate"><CalendarPlus /> สร้างการจอง</Button></template>
     </PageHeader>
 

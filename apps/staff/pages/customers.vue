@@ -222,7 +222,7 @@ async function submitCreate() {
 <template>
   <!-- ความกว้างเท่าหน้าการจอง (max-w-4xl กึ่งกลาง) -->
   <div class="mx-auto max-w-4xl">
-    <PageHeader title="ลูกค้า" description="ค้นหาด้วยเบอร์โทรเต็มเท่านั้น ผลลัพธ์แสดงข้อมูลบางส่วน และการเปิดดูรายละเอียดจะถูกบันทึก">
+    <PageHeader title="ลูกค้า">
       <template #actions><Button variant="outline" @click="openCreate"><UserPlus /> เพิ่มลูกค้า</Button></template>
     </PageHeader>
 

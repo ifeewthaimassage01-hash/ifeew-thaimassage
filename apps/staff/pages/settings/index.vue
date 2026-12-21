@@ -142,7 +142,7 @@ onMounted(load)
 
 <template>
   <div class="mx-auto max-w-5xl">
-    <PageHeader title="ตั้งค่าบริษัท" description="ข้อมูลบริษัท รายจ่าย กติกาการจองและมัดจำ และความปลอดภัยของพนักงาน ใช้กับทุกสาขา" />
+    <PageHeader title="ตั้งค่าบริษัท" />
 
     <form class="grid gap-8" @submit.prevent="save">
       <section class="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-10" aria-labelledby="s-company">

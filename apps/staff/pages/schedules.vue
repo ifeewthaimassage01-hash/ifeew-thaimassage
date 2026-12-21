@@ -182,7 +182,7 @@ async function copyPreviousWeek() {
 
 <template>
   <div>
-    <PageHeader title="ตารางงาน" :description="`${activeBranch?.name ?? ''} · ${isOwner ? 'แตะช่องว่างเพื่อเพิ่มกะ แตะกะเพื่อแก้ไข' : 'ดูกะของทีมในสัปดาห์'}`">
+    <PageHeader title="ตารางงาน">
       <template #actions>
         <Button v-if="isOwner" variant="outline" :disabled="copying" @click="copyPreviousWeek"><Copy /> คัดลอกสัปดาห์ก่อน</Button>
       </template>

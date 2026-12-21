@@ -318,7 +318,7 @@ async function removeCategory(c: Category) {
 
 <template>
   <div class="mx-auto max-w-4xl">
-    <PageHeader title="บริการและราคา" :description="`ราคาและค่าแรงแยกตามสาขา · กำลังดู ${activeBranch?.name ?? ''}`">
+    <PageHeader title="บริการและราคา">
       <template #actions>
         <Button v-if="tab === 'services'" @click="openService()"><Plus /> เพิ่มบริการ</Button>
         <Button v-else @click="openCategory()"><Plus /> เพิ่มหมวดหมู่</Button>

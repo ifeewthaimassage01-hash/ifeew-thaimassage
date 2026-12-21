@@ -462,7 +462,7 @@ watch(companyId, loadAll)
 
 <template>
   <div class="mx-auto max-w-5xl">
-    <PageHeader title="LINE OA" description="แจ้งเตือนพนักงานในกลุ่ม LINE และส่งยืนยันการจองกับเตือนนัดให้ลูกค้า">
+    <PageHeader title="LINE OA">
       <template #actions>
         <Button variant="outline" :disabled="checking || !settings?.has_access_token" @click="runCheck">
           <RefreshCw :class="checking ? 'animate-spin' : ''" /> ตรวจสถานะ

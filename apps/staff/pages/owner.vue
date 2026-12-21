@@ -34,7 +34,7 @@ const monthly = computed(() => (dash.value?.monthly ?? []).map((d) => ({ label: 
 
 <template>
   <div>
-    <PageHeader title="ภาพรวมทุกสาขา" description="รายรับ กำไร และงานที่ต้องตรวจของทุกสาขา (รายรับไม่รวมทิป)">
+    <PageHeader title="ภาพรวมทุกสาขา">
       <template #actions><Button as-child variant="outline"><NuxtLink to="/reports/finance">รายงานการเงิน</NuxtLink></Button></template>
     </PageHeader>
     <Alert v-if="error" variant="destructive" class="mb-6"><AlertDescription>{{ error }}</AlertDescription></Alert>

@@ -51,7 +51,7 @@ const monthLabel = computed(() => {
 
 <template>
   <div>
-    <PageHeader title="รายได้ของฉัน" description="ค่าแรงรายวันของบัญชีนี้" />
+    <PageHeader title="รายได้ของฉัน" />
     <div class="mx-auto grid max-w-2xl gap-5">
       <MonthSwitcher v-model="month" class="w-full sm:w-auto" />
 

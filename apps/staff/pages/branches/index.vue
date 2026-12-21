@@ -214,7 +214,6 @@ onMounted(load)
   <div class="mx-auto max-w-5xl">
     <PageHeader
       title="สาขา"
-      :description="branches.length ? `${branches.length} สาขา · รับจองออนไลน์ได้ ${openCount} สาขา` : 'เพิ่มสาขา ตั้งเวลาทำการ และบัญชีรับมัดจำ'"
     >
       <template #actions><Button @click="openCreate"><Plus /> เพิ่มสาขา</Button></template>
     </PageHeader>

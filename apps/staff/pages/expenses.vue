@@ -164,7 +164,7 @@ async function rejectVoid(r: ExpenseRow) {
 
 <template>
   <div class="mx-auto max-w-4xl">
-    <PageHeader title="รายจ่าย" description="จ่ายเงินออกจากร้าน (เช่น ซื้อของ) ให้บันทึกที่นี่ พร้อมถ่ายรูปใบเสร็จ">
+    <PageHeader title="รายจ่าย">
       <template #actions><Button @click="openNew"><Plus /> บันทึกรายจ่าย</Button></template>
     </PageHeader>
 

@@ -1,9 +1,10 @@
 <script setup lang="ts">
-// สรุปแยกตามหมอของวัน/สัปดาห์ที่เลือก: ทีละงาน (ราคา · ค่าแรง) + ประกันมือ / รายการปรับ / ทิป / ค่าน้ำมัน
+// สรุปแยกตามหมอของวัน/สัปดาห์ที่เลือก: ช่องละคนแบบเดียวกับค่าแรงหมอบนแดชบอร์ด
+//   กดช่อง = หน้าต่างรายละเอียด (เรียกตัวเองด้วย only): ทีละงาน (ราคา · ค่าแรง) + ประกันมือ / รายการปรับ / ทิป / ค่าน้ำมัน
 // หมอประจำ: ค่าแรงรายงานจาก therapist_pay_daily · หมอวิ่ง (ไม่มีบัญชี): มีเฉพาะยอดรวมค่าแรง
 import { addDays, bangkokDateLong, bangkokIso, bangkokTime, formatBaht, type TherapistPayDay, type TherapistSummaryRow } from '@ifeew/shared'
 
-const props = defineProps<{ companyId: string; branchId: string | null; from: string; to: string; jobs: DoneJob[]; only?: string }>() // only = แสดงหมอคนเดียว (ในหน้าต่างรายละเอียด)
+const props = defineProps<{ companyId: string; branchId: string | null; from: string; to: string; jobs: DoneJob[]; only?: string; embedded?: boolean }>() // only = แสดงหมอคนเดียว (ในหน้าต่างรายละเอียด) · embedded = ช่องหมออยู่ในการ์ดของหน้าอื่น
 const supabase = useSupabaseClient()
 
 type Line = { key: string; date: string; time: string; service: string; price: number | null; fee: number | null; note: string }
@@ -48,7 +49,7 @@ async function load() {
           .sort((a, b) => (a.startedAt ?? a.date).localeCompare(b.startedAt ?? b.date))
           .map((j): Line => ({
             key: j.id, date: j.date, time: j.startedAt ? bangkokTime(j.startedAt) : '', service: j.service, price: j.price,
-            fee: own.length === 1 ? Number(r.fee_estimate) : null, note: '',
+            fee: own.length === 1 ? Number(r.fee_estimate) : null, note: j.method,
           }))
       }
       const fuel = own.reduce((sum, j) => sum + j.fuel, 0)
@@ -73,14 +74,80 @@ const extras = (p: Person) => ([
   ['ค่าแรง', p.fee], ['ประกันมือ', p.guarantee], ['รายการปรับ', p.adjustments],
   ['ทิป (เงินสด)', p.tipsCash], ['ทิป (โอน)', p.tipsTransfer], ['ค่าน้ำมัน', p.fuel],
 ] as Array<[string, number]>).filter(([label, value]) => value !== 0 || label === 'ค่าแรง')
+
+// ช่องย่อ: ทิปรวมเป็นบรรทัดเดียว
+const tileParts = (p: Person) => [
+  { label: 'งาน', value: String(p.lines.length) },
+  ...([
+    ['ค่าแรง', p.fee], ['ประกันมือ', p.guarantee], ['รายการปรับ', p.adjustments],
+    ['ทิป', p.tipsCash + p.tipsTransfer], ['ค่าน้ำมัน', p.fuel],
+  ] as Array<[string, number]>).filter(([, value]) => value !== 0).map(([label, value]) => ({ label, value: formatBaht(value) })),
+]
+
+const picked = ref<Person | null>(null)
+const open = ref(false)
+function show(p: Person) {
+  picked.value = p
+  open.value = true
+}
+const day = (iso: string) => bangkokDateLong(bangkokIso(iso, '12:00'))
+const rangeLabel = computed(() => (manyDays.value ? `${day(props.from)} – ${day(props.to)}` : day(props.from)))
 </script>
 
 <template>
-  <section class="max-w-xl" aria-label="สรุปแยกตามหมอ">
-    <h2 v-if="!only" class="mt-0 mb-3 text-lg font-semibold text-heading">แยกตามหมอ</h2>
+  <section class="max-w-xl" :class="embedded && !only && 'mt-4 border-t border-border pt-4'" aria-label="สรุปแยกตามหมอ">
+    <h2 v-if="!only && !embedded" class="mt-0 mb-3 text-lg font-semibold text-heading">แยกตามหมอ</h2>
     <Alert v-if="error" variant="destructive"><AlertDescription>{{ error }}</AlertDescription></Alert>
     <LoadingBar v-else-if="!people" />
     <p v-else-if="!people.length" class="m-0 text-sm text-muted-foreground">ไม่มีงานของหมอในช่วงนี้</p>
+    <template v-else-if="!only">
+      <ul
+        class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(8.25rem,100%),1fr))] gap-2.5 p-0"
+        :class="!embedded && 'rounded-xl border border-border bg-card p-4 shadow-soft sm:p-5'"
+      >
+        <li
+          v-for="p in people"
+          :key="p.key"
+          class="relative grid content-start gap-2 rounded-lg border p-3 transition-colors hover:border-brand-accent"
+          :class="p.freelance ? 'border-dashed border-brand-accent/60 bg-card' : 'border-border bg-muted/40'"
+        >
+          <span class="flex items-center gap-2">
+            <span
+              class="grid size-7 shrink-0 place-items-center rounded-full text-sm font-semibold"
+              :class="p.freelance ? 'border border-dashed border-brand-accent text-brand-accent' : 'bg-card text-heading'"
+              aria-hidden="true"
+            >{{ p.name.slice(0, 1) }}</span>
+            <span class="min-w-0">
+              <span class="block truncate text-sm font-semibold text-heading">{{ p.name }}</span>
+              <span v-if="p.freelance" class="block text-xs text-brand-accent">หมอวิ่ง</span>
+            </span>
+          </span>
+          <span class="num text-2xl leading-tight font-semibold text-heading">{{ formatBaht(p.total) }}</span>
+          <dl class="m-0 grid gap-0.5 text-[13px]">
+            <div v-for="m in tileParts(p)" :key="m.label" class="flex justify-between gap-2">
+              <dt class="text-muted-foreground">{{ m.label }}</dt><dd class="num m-0 text-foreground">{{ m.value }}</dd>
+            </div>
+          </dl>
+          <button
+            type="button"
+            class="absolute inset-0 cursor-pointer rounded-lg border-0 bg-transparent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+            :aria-label="`ดูรายละเอียดของ ${p.name}`"
+            @click="show(p)"
+          />
+        </li>
+      </ul>
+      <Dialog v-model:open="open">
+        <DialogContent class="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)] sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{{ picked?.name }}</DialogTitle>
+            <DialogDescription>{{ rangeLabel }}</DialogDescription>
+          </DialogHeader>
+          <div class="-mx-6 overflow-y-auto px-6">
+            <FinanceTherapists v-if="picked" v-bind="props" :only="picked.key" />
+          </div>
+        </DialogContent>
+      </Dialog>
+    </template>
     <div v-else class="grid gap-3">
       <SectionCard v-for="p in people" :key="p.key" flush>
         <div class="flex items-start justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">

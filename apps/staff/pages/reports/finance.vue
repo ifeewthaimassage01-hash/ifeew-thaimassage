@@ -151,7 +151,7 @@ function exportCsv() {
 
 <template>
   <div>
-    <PageHeader title="รายงานการเงิน" description="รายรับนับตามวันที่รับเงินจริง ไม่รวมทิป · รายจ่ายรวมค่าแรงหมอวิ่ง · ค่าแรงรวมเงินเติมประกันมือและรายการปรับ">
+    <PageHeader title="รายงานการเงิน">
       <template #actions><Button variant="outline" @click="exportCsv"><Download /> ส่งออก CSV</Button></template>
     </PageHeader>
 
@@ -191,10 +191,27 @@ function exportCsv() {
           <p class="m-0 text-[15px] text-muted-foreground">ยอดรายได้สุทธิ</p>
           <p class="num m-0 text-5xl font-semibold text-heading">{{ formatBaht(totals.net_revenue ?? 0) }}</p>
           <p class="mt-2 mb-0 text-sm text-muted-foreground">กำไรเบื้องต้น <span class="num text-lg font-semibold" :class="(totals.gross_profit ?? 0) < 0 ? 'text-danger-ink' : 'text-heading'">{{ formatBaht(totals.gross_profit ?? 0) }}</span></p>
+          <FinanceTherapists
+            v-if="jobs && company"
+            embedded
+            :company-id="company.company_id"
+            :branch-id="branchId"
+            :from="range.from"
+            :to="range.to"
+            :jobs="jobs"
+          />
           <dl v-if="cols.some(([k]) => k !== 'gross_profit' && k !== 'net_revenue' && totals[k])" class="mt-4 mb-0 grid grid-cols-2 gap-x-6 gap-y-2 border-t border-border pt-4 text-sm sm:grid-cols-3">
-            <div v-for="[k, l] in cols.filter(([k]) => k !== 'gross_profit' && k !== 'net_revenue' && totals[k])" :key="k" class="grid gap-0.5">
-              <dt class="text-[13px] text-muted-foreground">{{ l }}</dt>
-              <dd class="num m-0 font-semibold text-heading">{{ formatBaht(totals[k] ?? 0) }}</dd>
+            <div v-for="[k, l] in cols.filter(([k]) => k !== 'gross_profit' && k !== 'net_revenue' && totals[k])" :key="k" class="grid content-start gap-0.5">
+              <!-- ค่าแรงรวมทิปของหมอไว้ด้วย (กำไรเบื้องต้นไม่เปลี่ยน เพราะทิปไม่ใช่รายรับของร้าน) -->
+              <template v-if="k === 'commission_cost' && jobTips">
+                <dt class="text-[13px] text-muted-foreground">{{ l }} + ทิป</dt>
+                <dd class="num m-0 font-semibold text-heading">{{ formatBaht((totals[k] ?? 0) + jobTips) }}</dd>
+                <dd class="m-0 text-xs text-muted-foreground">ทิป <span class="num">{{ formatBaht(jobTips) }}</span></dd>
+              </template>
+              <template v-else>
+                <dt class="text-[13px] text-muted-foreground">{{ l }}</dt>
+                <dd class="num m-0 font-semibold text-heading">{{ formatBaht(totals[k] ?? 0) }}</dd>
+              </template>
             </div>
           </dl>
         </SectionCard>
@@ -257,15 +274,6 @@ function exportCsv() {
           </li>
         </ul>
       </SectionCard>
-
-      <FinanceTherapists
-        v-if="byStrip && jobs && company"
-        :company-id="company.company_id"
-        :branch-id="branchId"
-        :from="range.from"
-        :to="range.to"
-        :jobs="jobs"
-      />
 
       <SectionCard title="สรุปกำไร" class="max-w-xl">
         <dl class="m-0 grid gap-2 text-[15px]">

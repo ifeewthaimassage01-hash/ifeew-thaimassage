@@ -209,7 +209,7 @@ const dayLabel = (d: string) =>
 
 <template>
   <div>
-  <PageHeader title="ข้อมูลหมอ" description="ค่าแรง การเข้างาน และประกันมือของหมอแต่ละคน" />
+  <PageHeader title="ข้อมูลหมอ" />
   <div class="grid gap-5">
 
     <!-- แท็บ + ตัวเลือกเดือน/สาขา -->
