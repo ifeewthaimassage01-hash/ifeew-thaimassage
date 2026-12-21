@@ -1,4 +1,4 @@
--- ค่าแรงหมอเข้ากลุ่ม LINE: แยกหมอประจำ/หมอวิ่ง · เข้าคิวตามกลุ่ม · push_claim คืนกลุ่มและการ์ด
+-- ค่าแรงหมอเข้ากลุ่ม LINE: เฉพาะหมอประจำ · เข้าคิวตามกลุ่ม · push_claim คืนกลุ่มและการ์ด
 begin;
 create extension if not exists pgtap with schema extensions;
 
@@ -70,11 +70,14 @@ select pg_temp.put('fee', (select i.therapist_fee::text from public.service_orde
 insert into private.line_groups (group_id, company_id, branch_id, group_name)
   values ('C' || repeat('a', 32), '20000000-0000-4000-8000-000000000001', null, 'ทดสอบ');
 select pg_temp.put('s', private.line_pay_data('20000000-0000-4000-8000-000000000001', null, pg_temp.v('bd')::date)::text);
-select is((pg_temp.j('s') ->> 'freelance_total')::numeric, pg_temp.v('fee')::numeric, 'ยอดหมอวิ่ง = ค่าแรงของงาน');
-select is(pg_temp.j('s') -> 'freelance' -> 0 ->> 'name', 'หมอวิ่งทดสอบ', 'หมอวิ่งอยู่ในกลุ่มหมอวิ่ง');
+select is(pg_temp.j('s')::text like '%หมอวิ่งทดสอบ%', false, 'ไม่มีหมอวิ่งในข้อมูล');
 select is((pg_temp.j('s') ->> 'total')::numeric,
-  (pg_temp.j('s') ->> 'regular_total')::numeric + (pg_temp.j('s') ->> 'freelance_total')::numeric, 'รวม = ประจำ + วิ่ง');
-select is(private.line_pay_text(pg_temp.j('s'), 'ค่าแรงหมอ') like '%หมอวิ่ง %', true, 'ข้อความสำรองมีหัวข้อหมอวิ่ง');
+  (select coalesce(sum((x ->> 'total')::numeric), 0) from jsonb_array_elements(pg_temp.j('s') -> 'regular') x), 'รวม = ผลรวมหมอประจำ');
+select is(private.line_pay_text(pg_temp.j('s'), 'ค่าแรงหมอ') like '%หมอวิ่ง%', false, 'ข้อความสำรองไม่มีหมอวิ่ง');
+-- วันที่มีแต่หมอวิ่ง = ไม่มีอะไรให้ส่ง · ใส่รายการปรับให้หมอประจำเพื่อทดสอบการส่ง
+select is(private.line_pay_enqueue('20000000-0000-4000-8000-000000000001', pg_temp.v('bd')::date), 0, 'มีแต่หมอวิ่ง = ไม่ส่ง');
+insert into public.commission_adjustments (company_id, branch_id, employee_id, business_date, amount, source, reason)
+  values ('20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001', pg_temp.v('napa')::uuid, pg_temp.v('bd')::date, 100, 'MANUAL', 'ทดสอบ');
 select pg_temp.as_user('10000000-0000-4000-8000-000000000001');
 set local role authenticated;
 select is((public.line_pay_get('20000000-0000-4000-8000-000000000001') ->> 'enabled')::boolean, false, 'ค่าเริ่มต้นปิด');

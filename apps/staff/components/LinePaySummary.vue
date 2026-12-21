@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// ส่งค่าแรงหมอของวันเข้ากลุ่ม LINE พนักงาน แยกหมอประจำ / หมอวิ่ง (migration 101)
+// ส่งค่าแรงหมอประจำของวันเข้ากลุ่ม LINE พนักงาน (migration 101–102 · ไม่มีหมอวิ่ง)
 //   เปิด/ปิด + เวลาส่ง (ก่อนเที่ยงวัน = ของเมื่อวาน · ตั้งแต่เที่ยง = ของวันนี้) + ส่งของวันนี้ทันที
 import { toast } from 'vue-sonner'
 
@@ -50,11 +50,8 @@ async function sendNow() {
 
 // ตัวอย่างการ์ด (ข้อมูลสมมติ) — หน้าตาตาม payBubble ใน supabase/functions/_shared/lineFlex.ts
 const sample = [
-  { title: 'หมอประจำ', total: '฿1,575', people: [
-    { name: 'หมอ ก', total: '฿1,235', parts: [['งาน', '4'], ['ค่าแรง', '฿1,035'], ['ทิป', '฿200']] },
-    { name: 'หมอ ข', total: '฿340', parts: [['งาน', '1'], ['ค่าแรง', '฿240'], ['ประกันมือ', '฿100']] },
-  ] },
-  { title: 'หมอวิ่ง', total: '฿330', people: [{ name: 'หมอ ค', total: '฿330', parts: [['งาน', '1'], ['ค่าแรง', '฿300'], ['ค่าน้ำมัน', '฿30']] }] },
+  { name: 'หมอ ก', total: '฿1,235', parts: [['งาน', '4'], ['ค่าแรง', '฿1,035'], ['ทิป', '฿200']] },
+  { name: 'หมอ ข', total: '฿340', parts: [['งาน', '1'], ['ค่าแรง', '฿240'], ['ประกันมือ', '฿100']] },
 ]
 
 const covers = computed(() => (form.time < '12:00' ? 'ของเมื่อวาน' : 'ของวันนี้'))
@@ -70,7 +67,7 @@ const dirty = computed(() => !!state.value && (form.enabled !== state.value.enab
       <Skeleton v-else-if="!state" class="h-24 rounded-xl" />
       <p v-else-if="!state.groups" class="m-0 text-[15px] text-muted-foreground">เชื่อมกลุ่ม LINE พนักงานก่อน แล้วจึงตั้งค่าส่วนนี้ได้</p>
       <form v-else class="grid gap-4" @submit.prevent="save">
-        <SwitchField v-model="form.enabled" label="ส่งค่าแรงหมอทุกวัน" hint="แยกหมอประจำและหมอวิ่ง · ทุกคนในกลุ่มจะเห็น" />
+        <SwitchField v-model="form.enabled" label="ส่งค่าแรงหมอทุกวัน" hint="เฉพาะหมอประจำ · ทุกคนในกลุ่มจะเห็น" />
         <div class="grid gap-1.5 sm:max-w-xs">
           <TimeField v-model="form.time" label="เวลาส่ง" :disabled="!form.enabled" />
           <p class="m-0 text-sm text-muted-foreground">ส่งเวลานี้ = ค่าแรง{{ covers }}</p>
@@ -91,10 +88,9 @@ const dirty = computed(() => !!state.value && (form.enabled !== state.value.enab
         </div>
         <div class="grid gap-1.5 px-4 py-3 text-sm">
           <span class="text-muted-foreground">รวมจ่ายหมอ</span>
-          <span class="num text-2xl leading-tight font-bold text-heading">฿1,905</span>
-          <div v-for="g in sample" :key="g.title" class="mt-1 grid gap-1.5 border-t border-border pt-2.5">
-            <div class="flex justify-between gap-3 font-bold text-heading"><span>{{ g.title }}</span><span class="num">{{ g.total }}</span></div>
-            <div v-for="m in g.people" :key="m.name" class="mt-1 grid gap-0.5">
+          <span class="num text-2xl leading-tight font-bold text-heading">฿1,575</span>
+          <div class="mt-1 grid gap-1.5 border-t border-border pt-2.5">
+            <div v-for="m in sample" :key="m.name" class="mt-1 grid gap-0.5">
               <div class="flex justify-between gap-3 font-semibold text-heading"><span>{{ m.name }}</span><span class="num">{{ m.total }}</span></div>
               <div v-for="[label, value] in m.parts" :key="label" class="flex justify-between gap-3 pl-3 text-xs text-muted-foreground">
                 <span>{{ label }}</span><span class="num">{{ value }}</span>

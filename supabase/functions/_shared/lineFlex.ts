@@ -77,10 +77,8 @@ export interface FlexPay {
   date_label: string
   branch_name?: string | null
   company_name?: string
+  /** เฉพาะหมอประจำ (migration 102) */
   regular: FlexPayPerson[]
-  freelance: FlexPayPerson[]
-  regular_total: number
-  freelance_total: number
   total: number
 }
 
@@ -347,7 +345,7 @@ function summaryBubble(s: FlexSummary, link: string | null): Json {
 }
 
 // ---------------------------------------------------------------------------
-// ค่าแรงหมอของวัน (กลุ่มพนักงาน): รวมจ่ายตัวใหญ่ → หมอประจำ → หมอวิ่ง · คนละชื่อ + ยอด + ที่มาของยอด
+// ค่าแรงหมอของวัน (กลุ่มพนักงาน): รวมจ่ายตัวใหญ่ → หมอประจำ (ไม่มีหมอวิ่ง) · คนละชื่อ + ยอด + ที่มาของยอด
 // ---------------------------------------------------------------------------
 function payPerson(p: FlexPayPerson): Json {
   // ที่มาของยอด: บรรทัดละรายการ เยื้องใต้ชื่อ · รายการที่เป็น 0 ไม่แสดง
@@ -371,10 +369,7 @@ function payBubble(s: FlexPay): Json {
     text('รวมจ่ายหมอ', { color: DRIFT }),
     text(signedBaht(s.total), { size: 'xxl', weight: 'bold', color: COFFEE }),
   ]
-  for (const [title, people, total] of [['หมอประจำ', s.regular, s.regular_total], ['หมอวิ่ง', s.freelance, s.freelance_total]] as const) {
-    if (!people.length) continue
-    body.push(sep(), row(title, signedBaht(total), { weight: 'bold' }), ...people.map(payPerson))
-  }
+  if (s.regular.length) body.push(sep(), ...s.regular.map(payPerson))
   return {
     type: 'bubble',
     size: 'kilo',
