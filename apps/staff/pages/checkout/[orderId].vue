@@ -302,15 +302,31 @@ function startBackCountdown() {
 onBeforeUnmount(stopBackCountdown)
 
 // สลิปอยู่บน Cloudinary (private) หรือ bucket เดิม — ขอ URL ที่เซ็นแล้วจาก Edge Function (ตรวจสิทธิ์สาขา)
+const slipUrl = async (path: string) => (await call<{ url: string }>('payment-slip-url', { slip_path: path })).url
+
+// รูปสลิปของการรับเงินแต่ละรายการ แสดงในใบเสร็จเลย
+const slipImages = ref<Record<string, string>>({})
+watch(() => (invoice.value?.payments ?? []).flatMap((p) => (p.slip_path ? [p.slip_path] : [])).join(), async () => {
+  for (const p of invoice.value?.payments ?? []) {
+    const path = p.slip_path
+    if (!path || slipImages.value[path]) continue
+    try {
+      slipImages.value = { ...slipImages.value, [path]: await slipUrl(path) }
+    } catch {
+      // ไม่มีรูปย่อก็ยังกด “ดูสลิป” ได้ (ปุ่มนั้นแจ้งข้อผิดพลาดเอง)
+    }
+  }
+})
+
+// รูปเต็มเปิดในหน้าเดิม (ซูมได้) ไม่เปิดแท็บใหม่
+const viewing = ref<{ url: string | null; failed: boolean } | null>(null)
 async function viewSlip(path: string) {
-  // เปิดแท็บก่อน await เพื่อไม่ให้เบราว์เซอร์มือถือบล็อก popup
-  const tab = window.open('', '_blank')
+  viewing.value = { url: null, failed: false }
   try {
-    const { url } = await call<{ url: string }>('payment-slip-url', { slip_path: path })
-    if (tab) tab.location.href = url
-    else window.location.href = url
+    const url = await slipUrl(path)
+    if (viewing.value) viewing.value = { url, failed: false }
   } catch (err) {
-    tab?.close()
+    viewing.value = null
     message.value = { type: 'error', text: edgeErrorText(err, 'เปิดสลิปไม่สำเร็จ') }
   }
 }
@@ -554,6 +570,15 @@ async function submitRefund() {
               <Button v-if="isOwner && p.status === 'SUCCESS' && p.method !== 'DEPOSIT' && Number(p.refunded) < Number(p.amount)"
                 size="sm" variant="ghost" class="text-danger-ink" @click="openRefund(p)">คืนเงิน</Button>
             </div>
+            <button
+              v-if="p.slip_path && slipImages[p.slip_path]"
+              type="button"
+              class="w-full overflow-hidden rounded-lg border border-border bg-muted focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:outline-none"
+              aria-label="ดูรูปสลิปเต็ม"
+              @click="viewSlip(p.slip_path)"
+            >
+              <img :src="slipImages[p.slip_path]" alt="สลิปโอนเงิน" class="h-72 w-full object-contain">
+            </button>
           </li>
         </ul>
         <div v-if="invoice.tips.length" class="mx-5 border-t border-border py-2.5 text-sm">
@@ -568,6 +593,16 @@ async function submitRefund() {
         <Button variant="ghost" size="sm" class="text-danger-ink hover:bg-danger-soft hover:text-danger-ink" @click="voidDialog = true; voidReason = ''">ยกเลิกบิลนี้</Button>
       </div>
     </template>
+
+    <ImageViewer
+      v-if="viewing"
+      open
+      title="สลิปโอนเงิน"
+      :note="invoice?.invoice_number ?? undefined"
+      :url="viewing.url"
+      :failed="viewing.failed"
+      @close="viewing = null"
+    />
 
     <!-- รายละเอียดทั้งหมด -->
     <Dialog v-model:open="detailDialog">

@@ -2,12 +2,12 @@
 // OWNER: Statement ของร้าน (รายการเงินเข้า/ออกเรียงตามเวลา + ยอดสะสม) — RPC shop_statement (migration 080)
 //   จอ: รายการแบบ list จัดกลุ่มตามวัน (อ่านง่ายบนมือถือ)
 //   PDF: ปุ่มดาวน์โหลด → หน้าต่างพิมพ์ของเบราว์เซอร์ → "บันทึกเป็น PDF" · เอกสารพิมพ์เป็นตารางแบบ statement ธนาคาร (A4)
-import { FileDown } from '@lucide/vue'
+import { ArrowLeftRight, ArrowUpRight, Banknote, FileDown, QrCode, Wallet } from '@lucide/vue'
 import { bangkokToday } from '@ifeew/shared'
 
 definePageMeta({ ownerOnly: true })
 
-interface StatementRow { date: string; time: string | null; branch: string | null; branch_code: string | null; title: string; detail: string | null; method: string | null; in: number; out: number }
+interface StatementRow { date: string; time: string | null; branch: string | null; branch_code: string | null; title: string; detail: string | null; method: string | null; tip?: string | null; in: number; out: number }
 interface Statement {
   company: { name: string; legal_name: string | null; tax_id: string | null } | null
   branch: { name: string; code: string; address: string | null; phone: string | null } | null
@@ -78,9 +78,17 @@ function splitTitle(title: string) {
   const i = title.lastIndexOf(' · หมอ ')
   return i < 0 ? { main: title, who: null as string | null } : { main: title.slice(0, i), who: title.slice(i + 7) }
 }
+// ไอคอนหน้ารายการ: เงินเข้า = วิธีที่รับ · เงินออก = ลูกศรออก (ชื่อวิธีจ่ายมีเป็นข้อความในบรรทัดรอง)
+function mark(r: { in: number; method: string | null }) {
+  if (!r.in) return { icon: ArrowUpRight, cls: 'bg-danger-soft text-danger-ink' }
+  if (r.method === 'เงินสด') return { icon: Banknote, cls: 'bg-success-soft text-success-ink' }
+  const icon = r.method === 'โอน' ? ArrowLeftRight : r.method === 'QR' ? QrCode : Wallet
+  return { icon, cls: 'bg-secondary text-secondary-foreground' }
+}
 const money = (n: number) => n.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const signed = (n: number) => (n < 0 ? `-${money(-n)}` : money(n))
 const shortDate = (d: string) => new Date(`${d}T12:00:00+07:00`).toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit', year: '2-digit', timeZone: 'Asia/Bangkok' })
+const dayName = (d: string) => new Date(`${d}T12:00:00+07:00`).toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'Asia/Bangkok' })
 const longDate = (d: string) => new Date(`${d}T12:00:00+07:00`).toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Bangkok' })
 const printedAt = computed(() => data.value
   ? new Date(data.value.generated_at).toLocaleString('th-TH', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' })
@@ -122,56 +130,63 @@ function downloadPdf() {
       <LoadingBar v-if="loading" class="mb-3" />
 
       <template v-if="data">
-        <!-- สรุปช่วง -->
-        <ul class="m-0 mb-6 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3">
-          <li class="grid gap-1 rounded-[18px] border border-border bg-card p-4">
-            <span class="text-sm text-muted-foreground">เงินเข้า · {{ countIn }} รายการ</span>
-            <span class="num text-xl font-semibold text-success-ink">{{ money(sumIn) }}</span>
-          </li>
-          <li class="grid gap-1 rounded-[18px] border border-border bg-card p-4">
-            <span class="text-sm text-muted-foreground">เงินออก · {{ countOut }} รายการ</span>
-            <span class="num text-xl font-semibold text-danger-ink">{{ money(sumOut) }}</span>
-          </li>
-          <li class="col-span-2 grid gap-1 rounded-[18px] bg-primary p-4 text-primary-foreground sm:col-span-1">
-            <span class="text-sm opacity-90">คงเหลือสุทธิ</span>
-            <span class="num text-2xl font-bold">{{ signed(net) }}</span>
-          </li>
-        </ul>
+        <!-- สรุปช่วง: ยอดสุทธิเป็นตัวหลัก เงินเข้า/ออกอยู่ใต้ในกรอบเดียวกัน -->
+        <section class="mb-5 overflow-hidden rounded-2xl border border-border bg-card" aria-label="สรุปช่วง">
+          <div class="grid justify-items-center gap-0.5 bg-primary px-4 py-4 text-primary-foreground">
+            <span class="text-[13px] opacity-90">คงเหลือสุทธิ</span>
+            <span class="num text-3xl leading-tight font-semibold">{{ signed(net) }}</span>
+          </div>
+          <dl class="m-0 grid grid-cols-2 divide-x divide-border text-center">
+            <div class="grid gap-0.5 px-3 py-2">
+              <dt class="text-xs text-muted-foreground">เงินเข้า {{ countIn }} รายการ</dt>
+              <dd class="num m-0 text-base font-semibold text-success-ink">+{{ money(sumIn) }}</dd>
+            </div>
+            <div class="grid gap-0.5 px-3 py-2">
+              <dt class="text-xs text-muted-foreground">เงินออก {{ countOut }} รายการ</dt>
+              <dd class="num m-0 text-base font-semibold text-danger-ink">−{{ money(sumOut) }}</dd>
+            </div>
+          </dl>
+        </section>
 
-        <p v-if="!rows.length" class="m-0 rounded-[18px] border border-border bg-card px-4 py-10 text-center text-sm text-muted-foreground">ไม่มีรายการในช่วงนี้</p>
+        <p v-if="!rows.length" class="m-0 rounded-2xl border border-border bg-card px-4 py-10 text-center text-sm text-muted-foreground">ไม่มีรายการในช่วงนี้</p>
 
-        <!-- รายการตามวัน -->
-        <section v-for="g in days" :key="g.date" class="mb-4 overflow-hidden rounded-[18px] border border-border bg-card" :aria-label="longDate(g.date)">
-          <header class="flex items-start justify-between gap-x-4 bg-muted/60 px-4 py-2.5 sm:px-5">
-            <h2 class="m-0 text-[15px] font-semibold text-heading">{{ longDate(g.date) }}</h2>
-            <p class="num m-0 grid shrink-0 justify-items-end text-right text-sm leading-snug whitespace-nowrap text-muted-foreground">
-              <span>
+        <!-- รายการตามวัน: หัววันอยู่นอกกรอบ ยอดสิ้นวันชิดขวา -->
+        <section v-for="g in days" :key="g.date" class="mb-4" :aria-label="longDate(g.date)">
+          <header class="flex items-end justify-between gap-3 px-1 pb-1.5">
+            <div class="min-w-0">
+              <h2 class="m-0 text-[15px] font-semibold text-heading">{{ dayName(g.date) }}</h2>
+              <p class="num m-0 flex flex-wrap gap-x-2 text-xs">
                 <span v-if="g.in" class="text-success-ink">+{{ money(g.in) }}</span>
-                <span v-if="g.in && g.out"> · </span>
                 <span v-if="g.out" class="text-danger-ink">−{{ money(g.out) }}</span>
-              </span>
-              <span>ยอดสิ้นวัน <span class="font-medium text-heading">{{ signed(g.closing) }}</span></span>
+              </p>
+            </div>
+            <p class="m-0 grid shrink-0 justify-items-end text-xs text-muted-foreground">
+              ยอดสิ้นวัน
+              <span class="num text-[15px] font-semibold text-heading">{{ signed(g.closing) }}</span>
             </p>
           </header>
-          <ul class="m-0 grid list-none divide-y divide-border p-0">
-            <li v-for="(r, i) in g.list" :key="i" class="grid grid-cols-[3rem_minmax(0,1fr)_auto] gap-x-3 px-4 py-3 sm:grid-cols-[3rem_minmax(0,1fr)_auto_7rem] sm:px-5">
-              <span class="num pt-0.5 text-sm text-muted-foreground">{{ r.time ?? '' }}</span>
+          <ul class="m-0 grid list-none divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card p-0">
+            <li v-for="(r, i) in g.list" :key="i" class="grid grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-x-2.5 px-3 py-2 sm:grid-cols-[2rem_minmax(0,1fr)_auto_7rem]">
+              <span class="mt-0.5 grid size-8 place-items-center rounded-full" :class="mark(r).cls" aria-hidden="true">
+                <component :is="mark(r).icon" class="size-4" />
+              </span>
               <div class="min-w-0">
-                <p class="m-0 font-medium leading-snug text-heading">{{ splitTitle(r.title).main }}</p>
-                <p class="m-0 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-                  <span v-if="splitTitle(r.title).who">หมอ {{ splitTitle(r.title).who }}</span>
-                  <PaymentMethodPills :method="r.method" />
-                  <span v-if="allBranches && branches.length > 1 && r.branch">{{ r.branch }}</span>
-                  <span v-if="r.detail">{{ r.detail }}</span>
+                <p class="m-0 text-sm leading-snug font-medium text-heading">{{ splitTitle(r.title).main }}</p>
+                <p class="m-0 mt-0.5 flex flex-wrap gap-x-1.5 text-xs text-muted-foreground">
+                  <span class="num">{{ r.time }}</span>
+                  <span v-if="splitTitle(r.title).who">· หมอ {{ splitTitle(r.title).who }}</span>
+                  <span v-if="r.method">· {{ r.method }}</span>
+                  <span v-if="allBranches && branches.length > 1 && r.branch">· {{ r.branch }}</span>
+                  <span v-if="r.detail">· {{ r.detail }}</span>
                 </p>
+                <p v-if="r.tip" class="m-0 mt-1 w-fit rounded-md bg-success-soft px-1.5 py-0.5 text-xs font-medium text-success-ink">ทิป {{ r.tip }}</p>
               </div>
               <div class="num grid content-start justify-items-end text-right">
-                <span v-if="r.in" class="font-semibold text-success-ink">+{{ money(r.in) }}</span>
-                <span v-if="r.out" class="text-danger-ink" :class="r.in ? 'text-sm' : 'font-semibold'">
-                  <span v-if="r.in" class="mr-1 text-[12px] font-normal text-muted-foreground">ค่าแรง</span>−{{ money(r.out) }}
-                </span>
+                <span v-if="r.in" class="text-[15px] leading-snug font-semibold text-success-ink">+{{ money(r.in) }}</span>
+                <span v-if="r.out && !r.in" class="text-[15px] leading-snug font-semibold text-danger-ink">−{{ money(r.out) }}</span>
+                <span v-else-if="r.out" class="text-xs text-muted-foreground">ค่าแรง −{{ money(r.out) }}</span>
               </div>
-              <span class="num hidden pt-0.5 text-right text-sm text-muted-foreground sm:block">{{ signed(r.balance) }}</span>
+              <span class="num hidden text-right text-xs leading-5 text-muted-foreground sm:block">{{ signed(r.balance) }}</span>
             </li>
           </ul>
         </section>
@@ -240,6 +255,7 @@ function downloadPdf() {
                 {{ r.title }}
                 <span v-if="r.method" class="sd-detail">จ่ายด้วย: {{ r.method }}</span>
                 <span v-if="r.detail" class="sd-detail">{{ r.detail }}</span>
+                <span v-if="r.tip" class="sd-detail">ทิป (ไม่นับในยอด): {{ r.tip }}</span>
               </td>
               <td class="r sd-num sd-out">{{ r.out ? money(r.out) : '' }}</td>
               <td class="r sd-num sd-in">{{ r.in ? money(r.in) : '' }}</td>
