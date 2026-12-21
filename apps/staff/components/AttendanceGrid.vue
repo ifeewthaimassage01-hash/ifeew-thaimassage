@@ -69,7 +69,7 @@ const people = computed(() => {
   return [...list.entries()].map(([id, nickname]) => ({ id, nickname, count: byEmp.value.get(id)?.size ?? 0 }))
 })
 const cellTitle = (r: AttendanceRow) =>
-  `${r.nickname} ${r.business_date} เข้างาน ${bangkokTime(r.clock_in_at!)} น.${Number(r.topup) ? ` ประกันมือเติม ${formatBaht(Number(r.topup))}` : ''}`
+  `${r.nickname} ${r.business_date} เข้างาน ${bangkokTime(r.clock_in_at!)} น.${Number(r.topup) ? ` ประกันมือ ${formatBaht(Number(r.topup))}` : ''}`
 </script>
 
 <template>

@@ -47,7 +47,7 @@ const monthly = computed(() => (dash.value?.monthly ?? []).map((d) => ({ label: 
           <template #hint><span class="num font-medium text-heading">{{ change(dash.kpis.month.revenue, dash.kpis.prev_month_same_period.revenue) ?? '—' }}</span> เทียบช่วงเดียวกันเดือนก่อน</template>
         </StatCard>
         <StatCard dense label="กำไรเบื้องต้นเดือนนี้" :icon="TrendingUp" :value="baht(Number(dash.kpis.month.profit) - Number(dash.hq_expenses_month))"
-          :hint="`รายจ่าย ${baht(Number(dash.kpis.month.expenses) + Number(dash.hq_expenses_month))} · ค่ามือ ${baht(dash.kpis.month.commission)}`" />
+          :hint="`รายจ่าย ${baht(Number(dash.kpis.month.expenses) + Number(dash.hq_expenses_month))} · ค่าแรง ${baht(dash.kpis.month.commission)}`" />
         <StatCard dense label="รายรับปีนี้" :icon="ChartColumn" :value="baht(dash.kpis.year.revenue)">
           <template #hint><span class="num font-medium text-heading">{{ change(dash.kpis.year.revenue, dash.kpis.prev_year_same_period.revenue) ?? '—' }}</span> เทียบปีก่อน</template>
         </StatCard>
@@ -91,7 +91,7 @@ const monthly = computed(() => (dash.value?.monthly ?? []).map((d) => ({ label: 
               <div v-for="s in [
                 { l: 'รายรับ', v: baht(b.revenue), warn: false },
                 { l: 'รายจ่าย', v: baht(b.expenses), warn: false },
-                { l: 'ค่ามือ', v: baht(b.commission), warn: false },
+                { l: 'ค่าแรง', v: baht(b.commission), warn: false },
                 { l: 'ค้างชำระ', v: baht(b.outstanding), warn: Number(b.outstanding) > 0 },
                 { l: 'ลูกค้า', v: `${b.customers} คน`, warn: false },
                 { l: 'Walk-in / การจอง', v: `${b.walk_ins} / ${b.bookings}`, warn: false },

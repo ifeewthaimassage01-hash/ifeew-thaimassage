@@ -956,7 +956,7 @@ async function submitClock(pin: string) {
           </DialogTitle>
           <DialogDescription>
             {{ callRow?.service_name }} {{ callRow ? formatDuration(callRow.duration_minutes) : '' }}
-            <template v-if="isHandover"> · ค่ามือแบ่งตามเวลาที่หมอแต่ละคนทำจริง</template>
+            <template v-if="isHandover"> · ค่าแรงแบ่งตามเวลาที่หมอแต่ละคนทำจริง</template>
             <template v-else> · เลือกหมอ แล้วกดเริ่ม</template>
           </DialogDescription>
         </DialogHeader>
@@ -1129,7 +1129,7 @@ async function submitClock(pin: string) {
         <DialogHeader>
           <DialogTitle>ยกเลิกคิว <span class="num">{{ cancelRow ? formatQueueNumber(cancelRow.queue_number) : '' }}</span></DialogTitle>
           <DialogDescription>
-            {{ cancelRow?.service_name }}<template v-if="cancelRow?.queue_status === 'COMPLETED' || cancelRow?.queue_status === 'IN_SERVICE'"> · {{ cancelRow.queue_status === 'IN_SERVICE' ? 'กำลังนวด' : 'นวดเสร็จแล้ว' }}: ยกเลิกแล้วจะไม่เก็บเงินรายการนี้ และหมอไม่ได้ค่ามือ ย้อนกลับไม่ได้</template>
+            {{ cancelRow?.service_name }}<template v-if="cancelRow?.queue_status === 'COMPLETED' || cancelRow?.queue_status === 'IN_SERVICE'"> · {{ cancelRow.queue_status === 'IN_SERVICE' ? 'กำลังนวด' : 'นวดเสร็จแล้ว' }}: ยกเลิกแล้วจะไม่เก็บเงินรายการนี้ และหมอไม่ได้ค่าแรง ย้อนกลับไม่ได้</template>
           </DialogDescription>
         </DialogHeader>
         <form class="grid gap-4" @submit.prevent="submitCancel">

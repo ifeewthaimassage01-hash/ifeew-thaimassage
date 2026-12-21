@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // ค่าแรงหมอของวันที่เลือกบนแดชบอร์ด (OWNER): ตัวกรองสาขา
-//   รวม = ค่ามือ + ประกันมือ + ทิป (ไม่แสดงรายการปรับ) · ทิปแสดงเฉพาะเมื่อมียอด
-//   ช่องละคน (grid แบบเดียวกับเตียงและอุปกรณ์): ชื่อ · ค่าแรงตัวใหญ่ · งาน/ค่ามือ/ประกันมือ/ทิป เฉพาะที่มี
+//   รวม = ค่าแรง + ประกันมือ + ทิป (ไม่แสดงรายการปรับ) · ทิปแสดงเฉพาะเมื่อมียอด
+//   ช่องละคน (grid แบบเดียวกับเตียงและอุปกรณ์): ชื่อ · ยอดรวมตัวใหญ่ · งาน/ค่าแรง/ประกันมือ/ทิป เฉพาะที่มี
 //   ข้อมูลจาก therapist_work_summary (migration 073/075)
 import { ChevronRight } from '@lucide/vue'
 import { bangkokDateLong, bangkokIso, bangkokToday, formatBaht, tipMethodText, type TherapistSummaryRow } from '@ifeew/shared'
@@ -69,7 +69,7 @@ const emptyText = computed(() => (props.day ? 'ไม่มีหมอทำง
 // มือถือ: แสดงเฉพาะยอดที่มี (งานแสดงเสมอ)
 function mobileParts(r: TherapistSummaryRow) {
   const out: Array<{ label: string; value: string }> = [{ label: 'งาน', value: String(n(r.services)) }]
-  if (n(r.fee_estimate)) out.push({ label: 'ค่ามือ', value: formatBaht(n(r.fee_estimate)) })
+  if (n(r.fee_estimate)) out.push({ label: 'ค่าแรง', value: formatBaht(n(r.fee_estimate)) })
   if (n(r.guarantee)) out.push({ label: 'ประกันมือ', value: formatBaht(n(r.guarantee)) })
   if (n(r.tips)) out.push({ label: 'ทิป', value: formatBaht(n(r.tips)) })
   return out

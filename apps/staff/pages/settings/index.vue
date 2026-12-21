@@ -119,7 +119,7 @@ async function clearTransactions() {
   if (!company.value || clearConfirm.value.trim() !== CLEAR_WORD) return
   const ok = await confirm({
     title: 'ล้างข้อมูลการใช้งานทั้งหมด?',
-    description: 'การจอง คิว ออเดอร์ บิล การรับเงิน รายจ่าย ค่ามือ การลงเวลา และประวัติทั้งหมดจะถูกลบถาวร กู้คืนไม่ได้ (บัญชี ร้าน สาขา บริการ พนักงาน และลูกค้ายังอยู่)',
+    description: 'การจอง คิว ออเดอร์ บิล การรับเงิน รายจ่าย ค่าแรง การลงเวลา และประวัติทั้งหมดจะถูกลบถาวร กู้คืนไม่ได้ (บัญชี ร้าน สาขา บริการ พนักงาน และลูกค้ายังอยู่)',
     confirmText: 'ล้างข้อมูล',
     destructive: true,
   })
@@ -237,7 +237,7 @@ onMounted(load)
       </div>
       <Card class="grid gap-4 border-danger/40 p-5">
         <div class="grid gap-2 text-[15px]">
-          <p class="m-0"><span class="font-medium text-heading">ลบถาวร:</span> การจอง มัดจำ คิว ออเดอร์ บิล การรับเงิน/คืนเงิน สลิป ทิป กะ รายจ่าย ปิดยอดรายวัน ค่ามือ การลงเวลา งวดบัญชี เลขเอกสาร และประวัติการใช้งาน</p>
+          <p class="m-0"><span class="font-medium text-heading">ลบถาวร:</span> การจอง มัดจำ คิว ออเดอร์ บิล การรับเงิน/คืนเงิน สลิป ทิป กะ รายจ่าย ปิดยอดรายวัน ค่าแรง การลงเวลา งวดบัญชี เลขเอกสาร และประวัติการใช้งาน</p>
           <p class="m-0"><span class="font-medium text-heading">เก็บไว้:</span> บัญชีและรหัสผ่าน/PIN ร้าน สาขา บริการและราคา เตียง/อุปกรณ์ พนักงาน และลูกค้า</p>
         </div>
         <form class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end" @submit.prevent="clearTransactions">

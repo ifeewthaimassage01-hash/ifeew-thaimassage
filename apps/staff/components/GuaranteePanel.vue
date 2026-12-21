@@ -153,7 +153,7 @@ async function override(r: AttendanceRow, grant: boolean) {
       <header class="border-b border-border px-4 py-4 sm:px-5">
         <h2 id="rate-h" class="m-0 text-[15px] font-semibold text-heading">ยอดประกันต่อวัน</h2>
         <p class="m-0 mt-1 max-w-[65ch] text-sm text-muted-foreground">
-          หมอที่เช็คชื่อเข้างานได้เงินอย่างน้อยเท่ายอดนี้ ถ้าค่ามือทั้งวันไม่ถึง ระบบเติมส่วนที่ขาดให้ (ไม่นับทิป)
+          หมอที่เช็คชื่อเข้างานได้เงินอย่างน้อยเท่ายอดนี้ ถ้าค่าแรงทั้งวันไม่ถึง ระบบเติมส่วนที่ขาดให้ (ไม่นับทิป)
         </p>
       </header>
       <p v-if="!employees.length" class="m-0 px-4 py-8 text-center text-sm text-muted-foreground">ยังไม่มีพนักงาน</p>

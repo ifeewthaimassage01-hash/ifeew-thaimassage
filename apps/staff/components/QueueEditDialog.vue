@@ -288,7 +288,7 @@ async function save() {
             <p v-else-if="!services.options.length" class="m-0 text-sm text-muted-foreground">ไม่มีบริการอื่นให้เลือกสำหรับวันที่นวด</p>
             <template v-else>
               <SelectField v-model="optionId" label="เปลี่ยนเป็นบริการ" :items="serviceItems" placeholder="เลือกบริการ" content-class="max-h-60" />
-              <p class="m-0 text-sm text-muted-foreground">ใช้ราคาของวันที่นวด · ถ้ามีบิลแล้ว บิลเดิมจะถูกยกเลิกและออกเลขใหม่ · ค่ามือเปลี่ยนตามบริการ</p>
+              <p class="m-0 text-sm text-muted-foreground">ใช้ราคาของวันที่นวด · ถ้ามีบิลแล้ว บิลเดิมจะถูกยกเลิกและออกเลขใหม่ · ค่าแรงเปลี่ยนตามบริการ</p>
               <template v-if="paidChange !== 0">
                 <Alert variant="warning">
                   <AlertDescription>

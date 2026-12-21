@@ -168,7 +168,7 @@ function downloadPdf() {
               <div class="num grid content-start justify-items-end text-right">
                 <span v-if="r.in" class="font-semibold text-success-ink">+{{ money(r.in) }}</span>
                 <span v-if="r.out" class="text-danger-ink" :class="r.in ? 'text-sm' : 'font-semibold'">
-                  <span v-if="r.in" class="mr-1 text-[12px] font-normal text-muted-foreground">ค่ามือ</span>−{{ money(r.out) }}
+                  <span v-if="r.in" class="mr-1 text-[12px] font-normal text-muted-foreground">ค่าแรง</span>−{{ money(r.out) }}
                 </span>
               </div>
               <span class="num hidden pt-0.5 text-right text-sm text-muted-foreground sm:block">{{ signed(r.balance) }}</span>
@@ -177,7 +177,7 @@ function downloadPdf() {
         </section>
 
         <p class="m-0 mt-2 text-sm text-muted-foreground">
-          เงินเข้า = ค่าบริการที่ชำระแล้วและมัดจำที่ริบ · เงินออก = ค่ามือหมอ การันตี/ปรับค่าแรง รายจ่าย และคืนเงินลูกค้า · ไม่รวมทิป · ยอดคงเหลือเริ่มนับ 0 ที่วันแรกของช่วง
+          เงินเข้า = ค่าบริการที่ชำระแล้วและมัดจำที่ริบ · เงินออก = ค่าแรงหมอ การันตี/รายการปรับ รายจ่าย และคืนเงินลูกค้า · ไม่รวมทิป · ยอดคงเหลือเริ่มนับ 0 ที่วันแรกของช่วง
         </p>
       </template>
     </div>
@@ -259,7 +259,7 @@ function downloadPdf() {
         </table>
 
         <footer class="sd-foot">
-          <p>เงินเข้า = ค่าบริการที่ชำระแล้วและมัดจำที่ริบ · เงินออก = ค่ามือหมอ การันตี/ปรับค่าแรง รายจ่าย และคืนเงินลูกค้า · ไม่รวมทิป</p>
+          <p>เงินเข้า = ค่าบริการที่ชำระแล้วและมัดจำที่ริบ · เงินออก = ค่าแรงหมอ การันตี/รายการปรับ รายจ่าย และคืนเงินลูกค้า · ไม่รวมทิป</p>
           <p>ยอดคงเหลือเริ่มนับ 0 ณ วันแรกของช่วง · เอกสารนี้ออกจากระบบโดยอัตโนมัติ ไม่ใช่ใบเสร็จรับเงิน</p>
         </footer>
       </article>

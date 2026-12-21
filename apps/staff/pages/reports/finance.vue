@@ -48,7 +48,7 @@ const branchItems = computed(() => [{ value: null, title: 'ทุกสาขา
 const cols: Array<[keyof FinanceReportRow, string]> = [
   ['cash_sales', 'เงินสด'], ['transfer_sales', 'โอน'], ['qr_sales', 'QR'], ['deposit_applied', 'มัดจำที่หัก'],
   ['forfeited_deposits', 'มัดจำที่ริบ'], ['refunds', 'คืนเงิน'], ['net_revenue', 'รายรับสุทธิ'],
-  ['expenses', 'รายจ่าย'], ['commission_cost', 'ค่ามือ'], ['gross_profit', 'กำไรเบื้องต้น'],
+  ['expenses', 'รายจ่าย'], ['commission_cost', 'ค่าแรง'], ['gross_profit', 'กำไรเบื้องต้น'],
 ]
 const totals = computed(() => {
   const t: Record<string, number> = {}
@@ -151,7 +151,7 @@ function exportCsv() {
 
 <template>
   <div>
-    <PageHeader title="รายงานการเงิน" description="รายรับนับตามวันที่รับเงินจริง ไม่รวมทิป · รายจ่ายรวมค่าแรงหมอวิ่ง · ค่ามือรวมเงินเติมประกันมือและรายการปรับ">
+    <PageHeader title="รายงานการเงิน" description="รายรับนับตามวันที่รับเงินจริง ไม่รวมทิป · รายจ่ายรวมค่าแรงหมอวิ่ง · ค่าแรงรวมเงินเติมประกันมือและรายการปรับ">
       <template #actions><Button variant="outline" @click="exportCsv"><Download /> ส่งออก CSV</Button></template>
     </PageHeader>
 
@@ -272,7 +272,7 @@ function exportCsv() {
           <div class="flex justify-between gap-3"><dt class="text-muted-foreground">กำไรเบื้องต้นของสาขา</dt><dd class="num m-0">{{ formatBaht(totals.gross_profit ?? 0) }}</dd></div>
           <template v-if="!branchId">
             <div class="flex justify-between gap-3"><dt class="text-muted-foreground">รายจ่ายสำนักงานใหญ่</dt><dd class="num m-0">−{{ formatBaht(Number(report.hq_expenses)) }}</dd></div>
-            <div class="flex justify-between gap-3"><dt class="text-muted-foreground">ปรับค่ามือ (ไม่ระบุสาขา)</dt><dd class="num m-0">−{{ formatBaht(Number(report.hq_commission_adjustments)) }}</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-muted-foreground">ปรับค่าแรง (ไม่ระบุสาขา)</dt><dd class="num m-0">−{{ formatBaht(Number(report.hq_commission_adjustments)) }}</dd></div>
           </template>
           <div class="flex justify-between gap-3"><dt class="text-muted-foreground">ยอดปรับปรุงจากการปิดยอดรายวัน</dt><dd class="num m-0">{{ formatBaht(Number(report.daily_adjustments)) }}</dd></div>
           <div class="flex justify-between gap-3 border-t border-border pt-3"><dt class="font-semibold text-heading">กำไรเบื้องต้นรวม</dt><dd class="num m-0 text-lg font-semibold text-heading">{{ formatBaht(profitAll) }}</dd></div>

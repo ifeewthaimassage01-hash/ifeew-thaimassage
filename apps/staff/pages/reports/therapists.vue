@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // OWNER: ข้อมูลหมอ — รวมทุกอย่างเกี่ยวกับหมอไว้หน้าเดียว (รวมหน้า /attendance เดิมเข้ามา)
-//   แท็บ ภาพรวม      : หมอแต่ละคน = ค่าแรงเดือนนี้ + แถบวันที่มาทำงาน (ช่องละวัน) + งาน/ค่ามือ/ประกันมือ/ทิป · แตะเพื่อดูรายวัน
+//   แท็บ ภาพรวม      : หมอแต่ละคน = ค่าแรงเดือนนี้ + แถบวันที่มาทำงาน (ช่องละวัน) + งาน/ค่าแรง/ประกันมือ/ทิป · แตะเพื่อดูรายวัน
 //   แท็บ รายได้รายวัน : เลือกวันเดียว ดูค่าแรงหมอทุกคนเรียงกัน (ไม่ใช้ตัวเลือกเดือน)
 //   แท็บ ตารางเข้างาน : เวลาเช็คชื่อรายวัน (components/AttendanceGrid.vue)
 //   แท็บ ประกันมือ    : ตั้งยอดประกัน/ให้-ไม่ให้รายวัน (components/GuaranteePanel.vue)
@@ -171,7 +171,7 @@ function parts(p: Person) {
   const out: Array<{ label: string; value: string; tone?: string }> = []
   if (p.present) out.push({ label: 'มา', value: `${p.present.size} วัน` })
   out.push({ label: '', value: `${n(p.services)} งาน` })
-  if (n(p.fee_estimate)) out.push({ label: 'ค่ามือ', value: formatBaht(n(p.fee_estimate)) })
+  if (n(p.fee_estimate)) out.push({ label: 'ค่าแรง', value: formatBaht(n(p.fee_estimate)) })
   if (n(p.guarantee)) out.push({ label: 'ประกันมือ', value: formatBaht(n(p.guarantee)) })
   if (n(p.adjustments)) out.push({ label: 'ปรับ', value: `${n(p.adjustments) > 0 ? '+' : ''}${formatBaht(n(p.adjustments))}`, tone: n(p.adjustments) < 0 ? 'text-danger-ink' : '' })
   if (n(p.tips)) out.push({ label: 'ทิป', value: formatBaht(n(p.tips)) })
@@ -306,7 +306,7 @@ const dayLabel = (d: string) =>
         </ul>
       </section>
       <p class="m-0 -mt-2 px-1 text-sm text-muted-foreground">
-        ค่าแรง = ค่ามือ + ประกันมือ + รายการปรับ + ทิป · ช่องสีเขียวคือวันที่มาทำงาน · หมอวิ่งไม่มีข้อมูลรายวัน
+        ค่าแรงรวม = ค่าแรง + ประกันมือ + รายการปรับ + ทิป · ช่องสีเขียวคือวันที่มาทำงาน · หมอวิ่งไม่มีข้อมูลรายวัน
       </p>
     </template>
 
@@ -335,7 +335,7 @@ const dayLabel = (d: string) =>
             </span>
             <span class="flex flex-wrap gap-x-4 gap-y-0.5 text-[13px] text-muted-foreground">
               <span><span class="num text-foreground">{{ Number(p.services) }}</span> งาน</span>
-              <span v-if="Number(p.fee_estimate)">ค่ามือ <span class="num text-foreground">{{ formatBaht(Number(p.fee_estimate)) }}</span></span>
+              <span v-if="Number(p.fee_estimate)">ค่าแรง <span class="num text-foreground">{{ formatBaht(Number(p.fee_estimate)) }}</span></span>
               <span v-if="Number(p.guarantee)">ประกันมือ <span class="num text-foreground">{{ formatBaht(Number(p.guarantee)) }}</span></span>
               <span v-if="Number(p.adjustments)">ปรับ <span class="num" :class="Number(p.adjustments) < 0 ? 'text-danger-ink' : 'text-foreground'">{{ formatBaht(Number(p.adjustments)) }}</span></span>
               <span v-if="Number(p.tips)">ทิป <span class="num text-foreground">{{ formatBaht(Number(p.tips)) }}</span><template v-if="tipMethodText(p)"> ({{ tipMethodText(p) }})</template></span>

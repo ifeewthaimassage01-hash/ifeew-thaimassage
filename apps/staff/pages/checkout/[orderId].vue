@@ -620,7 +620,7 @@ async function submitRefund() {
       <DialogContent class="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>ยกเลิกบิล</DialogTitle>
-          <DialogDescription>รายการลูกค้ากลุ่มนี้จะถูกยกเลิกและหายจาก “ยังไม่จ่าย” (ไม่เก็บเงิน · ไม่คิดค่ามือ) · ถ้ารับเงินแล้ว ต้องให้เจ้าของร้านยืนยันตัวตน</DialogDescription>
+          <DialogDescription>รายการลูกค้ากลุ่มนี้จะถูกยกเลิกและหายจาก “ยังไม่จ่าย” (ไม่เก็บเงิน · ไม่คิดค่าแรง) · ถ้ารับเงินแล้ว ต้องให้เจ้าของร้านยืนยันตัวตน</DialogDescription>
         </DialogHeader>
         <TextareaField v-model="voidReason" label="เหตุผล" hint="บังคับ" rows="2" />
         <DialogFooter class="gap-2">

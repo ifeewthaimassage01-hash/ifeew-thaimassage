@@ -41,6 +41,8 @@ export interface FlexSummaryFigures {
   revenue: number
   expenses: number
   therapist_pay: number
+  /** ส่วนของหมอวิ่งใน therapist_pay (migration 100) */
+  walkin_pay?: number
   net: number
   customers: number
   from_booking: number
@@ -283,7 +285,9 @@ function summaryBubble(s: FlexSummary, link: string | null): Json {
       contents: [
         row('รายได้', baht(t.revenue), { color: COFFEE }),
         row('รายจ่าย', baht(t.expenses), { color: COFFEE }),
-        row('ค่าแรงหมอ', baht(t.therapist_pay), { color: COFFEE }),
+        // therapist_pay = หมอประจำ + หมอวิ่ง · แสดงแยกกัน
+        row('ค่าแรงหมอ', baht(n(t.therapist_pay) - n(t.walkin_pay)), { color: COFFEE }),
+        row('ค่าแรงหมอวิ่ง', baht(n(t.walkin_pay)), { color: COFFEE }),
       ],
     },
     sep(),
@@ -291,10 +295,8 @@ function summaryBubble(s: FlexSummary, link: string | null): Json {
       type: 'box', layout: 'vertical', spacing: 'sm', margin: 'md',
       contents: [
         row('ลูกค้าที่ใช้บริการ', `${n(t.customers)} คน`, { color: COFFEE, weight: 'bold' }),
-        ...(n(t.from_booking) ? [row('มาจากการจอง', `${n(t.from_booking)} คน`)] : []),
         ...(n(t.cancelled) ? [row('ยกเลิกการจอง', `${n(t.cancelled)}`)] : []),
         ...(n(t.no_show) ? [row('ไม่มาตามนัด', `${n(t.no_show)}`, { color: TONES.danger.fg })] : []),
-        row('นัดพรุ่งนี้', `${n(s.tomorrow_bookings)} การจอง`),
       ],
     },
   ]

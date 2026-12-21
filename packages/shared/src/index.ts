@@ -503,7 +503,7 @@ export interface TherapistSummaryRow {
   worked_minutes: number
   off_shift_count: number
   handover_count: number
-  /** ค่ามือจากงาน (commissions SERVICE) */
+  /** ค่าแรงจากงาน (commissions SERVICE) */
   fee_estimate: number
   /** เงินเติมประกันมือ (commissions GUARANTEE) */
   guarantee: number
@@ -513,7 +513,7 @@ export interface TherapistSummaryRow {
   /** ทิปแยกตามวิธีจ่าย (migration 096) · tips = tips_cash + tips_transfer */
   tips_cash?: number
   tips_transfer?: number
-  /** ค่าแรงรวม = ค่ามือ + ประกันมือ + ปรับ + ทิป */
+  /** ค่าแรงรวม = ค่าแรง + ประกันมือ + ปรับ + ทิป */
   pay_total: number
 }
 

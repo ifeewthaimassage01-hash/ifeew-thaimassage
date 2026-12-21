@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // รายได้ของฉัน — พนักงาน (หมอ) ดูค่าแรงรายวันของบัญชีที่ล็อกอินอยู่ (my_pay_daily: เซิร์ฟเวอร์หาพนักงานจากบัญชี)
-//   ค่าแรง = ค่ามือ + ประกันมือ + รายการปรับ + ทิป · ยอดของวันนี้ยังไม่จบ ติดป้าย "ประมาณการ"
+//   ค่าแรงรวม = ค่าแรง + ประกันมือ + รายการปรับ + ทิป · ยอดของวันนี้ยังไม่จบ ติดป้าย "ประมาณการ"
 import { bangkokToday, formatBaht, type TherapistPayDay } from '@ifeew/shared'
 
 const supabase = useSupabaseClient()
@@ -73,7 +73,7 @@ const monthLabel = computed(() => {
 
         <div v-else class="p-3 sm:p-4"><TherapistPayDays :days="days" :today="today" /></div>
       </section>
-      <p class="m-0 -mt-2 px-1 text-sm text-muted-foreground">ค่าแรง = ค่ามือ + ประกันมือ + รายการปรับ + ทิป</p>
+      <p class="m-0 -mt-2 px-1 text-sm text-muted-foreground">ค่าแรงรวม = ค่าแรง + ประกันมือ + รายการปรับ + ทิป</p>
     </div>
   </div>
 </template>

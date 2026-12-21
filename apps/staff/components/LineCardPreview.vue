@@ -21,7 +21,8 @@ const summaryDay = computed(() =>
 const summaryRows = [
   { label: 'รายได้', value: '฿5,400' },
   { label: 'รายจ่าย', value: '฿350' },
-  { label: 'ค่าแรงหมอ', value: '฿1,800' },
+  { label: 'ค่าแรงหมอ', value: '฿1,500' },
+  { label: 'ค่าแรงหมอวิ่ง', value: '฿300' },
 ]
 
 const TH_DAYS = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์']
@@ -88,8 +89,6 @@ const compact = computed(() => props.kind === 'group')
       </div>
       <span class="my-1 h-px bg-border" aria-hidden="true" />
       <div class="flex justify-between gap-3 font-bold text-heading"><span>ลูกค้าที่ใช้บริการ</span><span class="num">9 คน</span></div>
-      <div class="flex justify-between gap-3"><span class="text-muted-foreground">มาจากการจอง</span><span class="num text-heading">4 คน</span></div>
-      <div class="flex justify-between gap-3"><span class="text-muted-foreground">นัดพรุ่งนี้</span><span class="num text-heading">6 การจอง</span></div>
       <div class="mt-1 grid gap-0.5 rounded-[10px] bg-pending-soft px-3 py-2.5 text-pending-ink">
         <span class="text-xs font-bold">ต้องดู</span>
         <div class="flex justify-between gap-3 font-bold"><span>สลิปรอตรวจ</span><span class="num">1 รายการ</span></div>

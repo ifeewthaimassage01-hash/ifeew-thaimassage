@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// สรุปแยกตามหมอของวัน/สัปดาห์ที่เลือก: ทีละงาน (ราคา · ค่ามือ) + ประกันมือ / รายการปรับ / ทิป / ค่าน้ำมัน
-// หมอประจำ: ค่ามือรายงานจาก therapist_pay_daily · หมอวิ่ง (ไม่มีบัญชี): มีเฉพาะยอดรวมค่ามือ
+// สรุปแยกตามหมอของวัน/สัปดาห์ที่เลือก: ทีละงาน (ราคา · ค่าแรง) + ประกันมือ / รายการปรับ / ทิป / ค่าน้ำมัน
+// หมอประจำ: ค่าแรงรายงานจาก therapist_pay_daily · หมอวิ่ง (ไม่มีบัญชี): มีเฉพาะยอดรวมค่าแรง
 import { addDays, bangkokDateLong, bangkokIso, bangkokTime, formatBaht, type TherapistPayDay, type TherapistSummaryRow } from '@ifeew/shared'
 
 const props = defineProps<{ companyId: string; branchId: string | null; from: string; to: string; jobs: DoneJob[]; only?: string }>() // only = แสดงหมอคนเดียว (ในหน้าต่างรายละเอียด)
@@ -70,9 +70,9 @@ watch(() => [props.companyId, props.branchId, props.from, props.to, props.jobs],
 
 const manyDays = computed(() => addDays(props.from, 1) <= props.to)
 const extras = (p: Person) => ([
-  ['ค่ามือ', p.fee], ['ประกันมือเติม', p.guarantee], ['รายการปรับ', p.adjustments],
+  ['ค่าแรง', p.fee], ['ประกันมือ', p.guarantee], ['รายการปรับ', p.adjustments],
   ['ทิป (เงินสด)', p.tipsCash], ['ทิป (โอน)', p.tipsTransfer], ['ค่าน้ำมัน', p.fuel],
-] as Array<[string, number]>).filter(([label, value]) => value !== 0 || label === 'ค่ามือ')
+] as Array<[string, number]>).filter(([label, value]) => value !== 0 || label === 'ค่าแรง')
 </script>
 
 <template>
@@ -103,7 +103,7 @@ const extras = (p: Person) => ([
             </div>
             <div class="shrink-0 text-right">
               <p v-if="l.price !== null" class="m-0 text-muted-foreground">ราคา <span class="num">{{ formatBaht(l.price) }}</span></p>
-              <p v-if="l.fee !== null" class="m-0 font-semibold text-heading">ค่ามือ <span class="num">{{ formatBaht(l.fee) }}</span></p>
+              <p v-if="l.fee !== null" class="m-0 font-semibold text-heading">ค่าแรง <span class="num">{{ formatBaht(l.fee) }}</span></p>
             </div>
           </li>
         </ul>
