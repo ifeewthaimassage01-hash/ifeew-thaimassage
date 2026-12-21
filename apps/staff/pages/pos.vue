@@ -407,7 +407,7 @@ async function submitWalkIn() {
 
 <template>
   <div class="mx-auto max-w-4xl">
-    <PageHeader v-if="screen === 'home'" title="หน้าร้าน" description="กด “รับลูกค้าใหม่” เมื่อลูกค้าเดินเข้าร้าน หรือ “ลูกค้าที่จองไว้” เพื่อเช็กอิน" />
+    <PageHeader v-if="screen === 'home'" title="หน้าร้าน" />
     <h1 v-else class="sr-only">หน้าร้าน {{ activeBranch?.name }}</h1>
     <MessageAlert :message="message" class="mb-4" @close="message = null" />
     <Alert v-if="error" variant="destructive" class="mb-4"><AlertDescription>{{ error }}</AlertDescription></Alert>
@@ -415,30 +415,28 @@ async function submitWalkIn() {
 
     <!-- ================================ หน้าหลัก ================================ -->
     <div v-if="screen === 'home'" class="grid gap-6">
-      <div class="grid gap-3 sm:grid-cols-2">
+      <div class="grid grid-cols-2 gap-2.5">
         <button
           type="button"
-          class="flex items-center gap-4 rounded-xl bg-primary p-5 text-left text-primary-foreground shadow-soft transition-colors hover:bg-primary-hover focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:outline-none"
+          class="flex items-center gap-2 rounded-xl bg-primary p-2.5 text-left text-primary-foreground shadow-soft transition-colors hover:bg-primary-hover focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:outline-none"
           @click="startWalkIn()"
         >
-          <span class="grid size-11 shrink-0 place-items-center rounded-full bg-white/20"><UserPlus class="size-5" /></span>
+          <span class="grid size-8 shrink-0 place-items-center rounded-full bg-white/20"><UserPlus class="size-4" /></span>
           <span class="min-w-0 flex-1">
-            <span class="block text-title font-semibold">รับลูกค้าใหม่</span>
-            <span class="block text-sm opacity-90">ลูกค้าเดินเข้าร้าน ไม่ได้จอง</span>
+            <span class="block text-sm leading-snug font-semibold whitespace-nowrap">รับลูกค้าใหม่</span>
+            <span class="block text-xs opacity-90">ไม่ได้จอง</span>
           </span>
-          <ChevronRight class="size-5 shrink-0 opacity-80" />
         </button>
         <button
           type="button"
-          class="flex items-center gap-4 rounded-xl border border-border bg-card p-5 text-left shadow-soft transition-colors hover:border-input hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:outline-none"
+          class="flex items-center gap-2 rounded-xl border border-border bg-card p-2.5 text-left shadow-soft transition-colors hover:border-input hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:outline-none"
           @click="show('bookings')"
         >
-          <span class="grid size-11 shrink-0 place-items-center rounded-full bg-secondary text-primary"><CalendarCheck class="size-5" /></span>
+          <span class="grid size-8 shrink-0 place-items-center rounded-full bg-secondary text-primary"><CalendarCheck class="size-4" /></span>
           <span class="min-w-0 flex-1">
-            <span class="block text-title font-semibold text-heading">ลูกค้าที่จองไว้</span>
-            <span class="block text-sm text-muted-foreground">รอเช็กอิน <span class="num font-medium text-heading">{{ awaiting.length }}</span> คน</span>
+            <span class="block text-sm leading-snug font-semibold whitespace-nowrap text-heading">ลูกค้าที่จองไว้</span>
+            <span class="block text-xs text-muted-foreground">รอเช็กอิน <span class="num font-medium text-heading">{{ awaiting.length }}</span> คน</span>
           </span>
-          <ChevronRight class="size-5 shrink-0 text-muted-soft" />
         </button>
       </div>
 
