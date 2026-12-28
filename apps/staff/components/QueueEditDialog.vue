@@ -265,11 +265,8 @@ async function save() {
                   <AlertDescription>ทิป {{ formatBaht(Number(ctx.tip_paid)) }} จ่ายให้หมอคนเดิมไปแล้ว จะไม่ย้าย</AlertDescription>
                 </Alert>
                 <template v-if="Number(ctx.tip_unpaid) > 0">
-                  <p v-if="form.kind === 'freelance'" class="m-0 text-sm text-muted-foreground">
-                    หมอวิ่งรับทิปในระบบไม่ได้ ทิป {{ formatBaht(Number(ctx.tip_unpaid)) }} จะอยู่กับหมอคนเดิม
-                  </p>
                   <CheckboxField
-                    v-else-if="ctx.has_other_queues"
+                    v-if="ctx.has_other_queues"
                     v-model="form.moveTip"
                     :label="`ย้ายทิป ${formatBaht(Number(ctx.tip_unpaid))} ไปหมอคนใหม่ด้วย (คนเดิมมีคิวอื่นในบิลนี้)`"
                   />

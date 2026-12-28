@@ -641,7 +641,7 @@ export interface FinanceBoard {
   }>
   outstanding: number
   today_sales: number
-  unpaid_cash_tips: Array<{ employee_id: string; nickname: string; amount: number }>
+  unpaid_cash_tips: Array<{ employee_id: string | null; freelance_name: string | null; nickname: string; amount: number }>
 }
 
 export interface SessionRow {

@@ -95,7 +95,8 @@ set local role authenticated;
 select public.owner_edit_queue_therapist(pg_temp.v('q')::uuid, null, 'หมอนอก', true, false, 'จริง ๆ เป็นหมอวิ่ง');
 reset role;
 select is(pg_temp.pay(pg_temp.v('other')), 0::numeric, 'เป็นหมอวิ่งแล้ว: หมอประจำไม่ได้ค่ามือ');
-select is(pg_temp.tip(pg_temp.v('other')), 100::numeric, 'หมอวิ่งรับทิปในระบบไม่ได้: ทิปอยู่คนเดิม');
+select is((select coalesce(sum(amount), 0) from public.tips where freelance_name = 'หมอนอก' and status = 'RECORDED'),
+  100::numeric, 'ทิปย้ายตามไปหมอวิ่ง');
 select is((select coalesce(sum(amount), 0) from public.expenses where category = 'FREELANCE_FUEL' and status = 'RECORDED'),
   50::numeric, 'บันทึกค่าน้ำมัน 50');
 

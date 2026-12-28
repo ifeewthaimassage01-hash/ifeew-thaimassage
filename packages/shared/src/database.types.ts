@@ -823,7 +823,8 @@ export type Database = {
           branch_id: string
           invoice_id: string | null
           payment_id: string | null
-          employee_id: string
+          employee_id: string | null
+          freelance_name: string | null
           pos_session_id: string
           method: 'CASH' | 'BANK_TRANSFER' | 'QR'
           amount: number
@@ -1346,6 +1347,7 @@ export type Database = {
       }
       pos_cash_adjustment: { Args: { p_branch_id: string; p_type: string; p_amount: number; p_reason: string }; Returns: string }
       pos_pay_out_tips: { Args: { p_branch_id: string; p_employee_id: string }; Returns: Json }
+      pos_pay_out_walkin_tips: { Args: { p_branch_id: string; p_freelance_name: string }; Returns: Json }
       pos_close_session: { Args: { p_session_id: string; p_actual_cash: number; p_note: string | null }; Returns: Json }
       pos_review_session: { Args: { p_session_id: string; p_approve: boolean; p_note: string | null }; Returns: undefined }
       pos_sessions_list: { Args: { p_branch_id: string; p_from: string; p_to: string }; Returns: Json }
@@ -1363,6 +1365,10 @@ export type Database = {
       }
       pos_void_expense: { Args: { p_expense_id: string; p_reason: string }; Returns: string }
       pos_reject_expense_void: { Args: { p_expense_id: string; p_note: string | null }; Returns: undefined }
+      owner_update_expense: {
+        Args: { p_expense_id: string; p_amount: number; p_note: string; p_occurred_on: string; p_photo_path?: string | null }
+        Returns: undefined
+      }
       expenses_list: { Args: { p_company_id: string; p_branch_id: string | null; p_from: string; p_to: string }; Returns: Json }
       pos_invoice: { Args: { p_invoice_id: string }; Returns: Json }
       pos_finance_board: { Args: { p_branch_id: string }; Returns: Json }

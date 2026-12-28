@@ -175,11 +175,14 @@ watch(() => [board.value, activeBranch.value?.branch_id], loadFinance, { immedia
 const paidOrders = computed(() => new Set((finance.value?.invoices ?? []).filter((i) => i.status === 'PAID').map((i) => i.service_order_id)))
 // นวดเสร็จแล้วแต่ยังไม่จ่าย (ออเดอร์ที่ยกเลิกไม่นับ)
 const awaitingPayment = (r: Row) => r.queue_status === 'COMPLETED' && r.order.status !== 'CANCELLED' && !paidOrders.value.has(r.order.order_id)
-// ทิปเงินสดที่ยังไม่จ่ายหมอ (ย้ายมาจากหน้าร้าน)
+// ทิปที่ยังไม่จ่ายหมอ (ย้ายมาจากหน้าร้าน) · หมอประจำ = เฉพาะเงินสด (โอนเข้ารอบจ่าย) · หมอวิ่ง = ทุกวิธี
 async function payOutTips(t: FinanceBoard['unpaid_cash_tips'][number]) {
-  if (!activeBranch.value || !(await confirm({ title: `จ่ายทิปให้ ${t.nickname}?`, description: `จ่ายเงินสด ${formatBaht(Number(t.amount))}`, confirmText: 'จ่ายทิป' }))) return
+  if (!activeBranch.value || !(await confirm({ title: `จ่ายทิปให้ ${t.nickname}?`, description: `จ่าย ${formatBaht(Number(t.amount))}`, confirmText: 'จ่ายทิป' }))) return
   try {
-    await must(supabase.rpc('pos_pay_out_tips', { p_branch_id: activeBranch.value.branch_id, p_employee_id: t.employee_id }))
+    const p_branch_id = activeBranch.value.branch_id
+    await must(t.employee_id
+      ? supabase.rpc('pos_pay_out_tips', { p_branch_id, p_employee_id: t.employee_id })
+      : supabase.rpc('pos_pay_out_walkin_tips', { p_branch_id, p_freelance_name: t.freelance_name! }))
     ok(`จ่ายทิปให้ ${t.nickname} แล้ว`)
     await loadFinance()
   } catch (e) {
@@ -728,11 +731,11 @@ async function submitClock(pin: string) {
     <Alert v-if="carried.length" variant="warning" class="mb-4"><AlertDescription>มีคิวค้างจากวันก่อน · คิวที่นวดแล้วกด “นวดเสร็จแล้ว” แล้วรับเงิน · คิวที่ยังไม่เริ่มนวดให้ “ยกเลิกคิว” ในเมนู ⋮</AlertDescription></Alert>
     <LoadingBar v-if="loading" class="mb-3" />
 
-    <!-- ทิปเงินสดที่ยังไม่จ่ายหมอ -->
+    <!-- ทิปที่ยังไม่จ่ายหมอ -->
     <div v-if="finance?.unpaid_cash_tips.length" class="mb-4 flex flex-wrap items-center gap-2 rounded-xl bg-pending-soft px-4 py-3">
-      <span class="mr-1 text-[15px] font-medium text-pending-ink">ทิปเงินสดที่ยังไม่จ่ายหมอ:</span>
-      <Button v-for="t in finance.unpaid_cash_tips" :key="t.employee_id" size="sm" variant="outline" @click="payOutTips(t)">
-        จ่าย {{ t.nickname }} <span class="num">{{ formatBaht(Number(t.amount)) }}</span>
+      <span class="mr-1 text-[15px] font-medium text-pending-ink">ทิปที่ยังไม่จ่ายหมอ:</span>
+      <Button v-for="t in finance.unpaid_cash_tips" :key="t.employee_id ?? `walk-${t.freelance_name}`" size="sm" variant="outline" @click="payOutTips(t)">
+        จ่าย {{ t.nickname }}{{ t.employee_id ? '' : ' (หมอวิ่ง)' }} <span class="num">{{ formatBaht(Number(t.amount)) }}</span>
       </Button>
     </div>
 

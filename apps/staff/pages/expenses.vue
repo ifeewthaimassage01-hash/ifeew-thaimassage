@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // รายจ่าย: จำนวนเงิน + หมายเหตุ + รูปหลักฐาน (บังคับ) — ไม่ผูกกับลิ้นชัก (migration 034)
+// แก้: เจ้าของร้านเท่านั้น (migration 104)
 // ยกเลิก: เจ้าของร้านยกเลิกได้ทันที; พนักงานส่งคำขอให้เจ้าของร้าน
 // OWNER: รายจ่ายสำนักงานใหญ่, อนุมัติ/ปฏิเสธคำขอยกเลิก
-import { Camera, EllipsisVertical, Fuel, Image as ImageIcon, Plus, ReceiptText } from '@lucide/vue'
+import { Camera, EllipsisVertical, Fuel, Image as ImageIcon, Pencil, Plus, ReceiptText } from '@lucide/vue'
 import { addDays, bangkokToday, formatBaht, type ExpenseRow } from '@ifeew/shared'
 
 
@@ -70,15 +71,23 @@ watch(() => company.value?.company_id, async (id) => {
 }, { immediate: true })
 
 // ---------------------------------------------------------------------------
-// บันทึกรายจ่าย
+// บันทึก / แก้รายจ่าย
 // ---------------------------------------------------------------------------
 const dialog = ref(false)
 const form = reactive({ amount: '' as number | string, note: '', occurredOn: bangkokToday() })
 const photo = ref<File | null>(null)
 const photoPreview = ref<string | null>(null)
+const editing = ref<ExpenseRow | null>(null) // null = บันทึกใหม่
 
 function openNew() {
-  Object.assign(form, { amount: '', note: '', occurredOn: bangkokToday() })
+  openForm(null)
+}
+
+function openForm(r: ExpenseRow | null) {
+  editing.value = r
+  Object.assign(form, r
+    ? { amount: Number(r.amount), note: r.note, occurredOn: r.occurred_on }
+    : { amount: '', note: '', occurredOn: bangkokToday() })
   photo.value = null
   photoPreview.value = null
   dialog.value = true
@@ -95,22 +104,40 @@ function onPhoto(e: Event) {
 }
 
 async function save() {
-  if (!company.value || !photo.value || !(Number(form.amount) > 0) || !form.note.trim()) {
-    message.value = { type: 'error', text: 'กรุณากรอกจำนวนเงิน หมายเหตุ และแนบรูป' }
+  const target = editing.value
+  if (!company.value || (!target && !photo.value) || !(Number(form.amount) > 0) || !form.note.trim()) {
+    message.value = { type: 'error', text: target ? 'กรุณากรอกจำนวนเงินและหมายเหตุ' : 'กรุณากรอกจำนวนเงิน หมายเหตุ และแนบรูป' }
     return
   }
   saving.value = true
   try {
-    const ext = photo.value.type === 'image/png' ? 'png' : photo.value.type === 'image/webp' ? 'webp' : 'jpg'
-    const path = `${company.value.company_id}/${branchId.value ?? 'hq'}/${crypto.randomUUID()}.${ext}`
-    const { error: upErr } = await supabase.storage.from('expense-photos').upload(path, photo.value, { contentType: photo.value.type })
-    if (upErr) throw upErr
+    // แก้โดยไม่เปลี่ยนรูป = ไม่ต้องอัปโหลด
+    let path: string | null = null
+    if (photo.value) {
+      const ext = photo.value.type === 'image/png' ? 'png' : photo.value.type === 'image/webp' ? 'webp' : 'jpg'
+      path = `${company.value.company_id}/${branchId.value ?? 'hq'}/${crypto.randomUUID()}.${ext}`
+      const { error: upErr } = await supabase.storage.from('expense-photos').upload(path, photo.value, { contentType: photo.value.type })
+      if (upErr) throw upErr
+    }
+    if (target) {
+      await must(supabase.rpc('owner_update_expense', {
+        p_expense_id: target.expense_id,
+        p_amount: Number(form.amount),
+        p_note: form.note.trim(),
+        p_occurred_on: form.occurredOn,
+        p_photo_path: path,
+      }))
+      dialog.value = false
+      message.value = { type: 'success', text: 'แก้รายจ่ายแล้ว' }
+      await load()
+      return
+    }
     await must(supabase.rpc('pos_record_expense', {
       p_company_id: company.value.company_id,
       p_branch_id: branchId.value,
       p_amount: Number(form.amount),
       p_note: form.note.trim(),
-      p_photo_path: path,
+      p_photo_path: path!,
       p_from_drawer: false,
       p_occurred_on: form.occurredOn,
     }))
@@ -258,11 +285,14 @@ async function rejectVoid(r: ExpenseRow) {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem v-if="r.photo_path" @select="viewPhoto(r)"><ImageIcon /> ดูรูปหลักฐาน</DropdownMenuItem>
+                  <DropdownMenuItem v-if="isOwner && r.status === 'RECORDED' && !r.void_requested_at" @select="openForm(r)">
+                    <Pencil /> แก้ไขรายการนี้
+                  </DropdownMenuItem>
                   <DropdownMenuItem
                     v-if="r.status === 'RECORDED' && !r.void_requested_at"
                     class="text-danger-ink focus:bg-danger-soft focus:text-danger-ink"
                     @select="voidExpense(r)"
-                  >{{ isOwner || r.session_open ? 'ยกเลิกรายการนี้' : 'ขอยกเลิกรายการนี้' }}</DropdownMenuItem>
+                  >{{ isOwner ? 'ยกเลิกรายการนี้' : 'ขอยกเลิกรายการนี้' }}</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
               <span v-else class="size-9" aria-hidden="true" />
@@ -284,7 +314,7 @@ async function rejectVoid(r: ExpenseRow) {
     <Dialog v-model:open="dialog">
       <DialogContent class="max-h-[90dvh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>บันทึกรายจ่าย</DialogTitle>
+          <DialogTitle>{{ editing ? 'แก้รายจ่าย' : 'บันทึกรายจ่าย' }}</DialogTitle>
           <DialogDescription>{{ scope === 'HQ' ? 'สำนักงานใหญ่' : activeBranch?.name }}</DialogDescription>
         </DialogHeader>
         <form class="grid gap-4" @submit.prevent="save">
@@ -293,8 +323,8 @@ async function rejectVoid(r: ExpenseRow) {
           <div class="grid gap-2">
             <span class="text-sm font-medium text-heading">รูปใบเสร็จ / หลักฐาน</span>
             <label class="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-input bg-muted px-4 py-4 text-[15px] text-heading hover:bg-muted focus-within:ring-3 focus-within:ring-ring/50">
-              <input type="file" accept="image/*" capture="environment" class="sr-only" @change="onPhoto">
-              <Camera class="size-5 text-brand-accent" /> {{ photo ? 'เปลี่ยนรูป' : 'ถ่าย/เลือกรูปหลักฐาน' }}
+              <input type="file" accept="image/*" class="sr-only" @change="onPhoto">
+              <Camera class="size-5 text-brand-accent" /> {{ photo || editing?.photo_path ? 'เปลี่ยนรูป' : 'ถ่าย/เลือกรูปหลักฐาน' }}
             </label>
             <img v-if="photoPreview" :src="photoPreview" alt="รูปหลักฐาน" class="max-h-48 rounded-lg border border-border object-contain">
           </div>

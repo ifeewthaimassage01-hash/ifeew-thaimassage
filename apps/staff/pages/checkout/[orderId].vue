@@ -194,7 +194,10 @@ const slipUploading = ref(false)
 let payKey = newIdempotencyKey()
 
 // ทิป: หมอที่ทำงานในบิลนี้ แต่ละคนใส่ยอดของตัวเอง (ว่าง/0 = ไม่ได้ทิป)
-const therapists = ref<Array<{ employee_id: string; nickname: string; services: string | null }>>([])
+// หมอประจำมี employee_id · หมอวิ่งมีแค่ชื่อ (freelance_name)
+type TipTherapist = { employee_id: string | null; freelance_name: string | null; nickname: string; services: string | null }
+const therapists = ref<TipTherapist[]>([])
+const tipKey = (t: TipTherapist) => t.employee_id ?? `walk-${t.freelance_name}`
 const tipInput = reactive<Record<string, string | number>>({})
 // โหลดรายชื่อหมอไม่สำเร็จ = ไม่รู้ว่าจะใส่ทิปให้ใคร → แจ้งและกันไม่ให้รับเงิน (ไม่งั้นกล่องทิปหายเงียบ ๆ แล้วทิปไม่ถูกบันทึก)
 const therapistsError = ref<string | null>(null)
@@ -211,10 +214,13 @@ async function loadTherapists() {
 watch(() => invoice.value?.invoice_id, loadTherapists)
 const tips = computed(() =>
   therapists.value
-    .map((t) => ({ employee_id: t.employee_id, amount: Math.round((Number(tipInput[t.employee_id]) || 0) * 100) / 100 }))
+    .map((t) => ({
+      ...(t.employee_id ? { employee_id: t.employee_id } : { freelance_name: t.freelance_name! }),
+      amount: Math.round((Number(tipInput[tipKey(t)]) || 0) * 100) / 100,
+    }))
     .filter((t) => t.amount > 0),
 )
-const tipBad = computed(() => therapists.value.some((t) => Number(tipInput[t.employee_id]) < 0))
+const tipBad = computed(() => therapists.value.some((t) => Number(tipInput[tipKey(t)]) < 0))
 const tipTotal = computed(() => tips.value.reduce((s, t) => s + t.amount, 0))
 const grandTotal = computed(() => amount.value + tipTotal.value)
 
@@ -499,14 +505,14 @@ async function submitRefund() {
         <!-- ทิป: แยกรายหมอ (ให้หลายคนในบิลเดียวได้) -->
         <fieldset v-if="therapists.length" class="m-0 grid gap-2 rounded-lg border border-border p-3">
           <legend class="px-1 text-[15px] font-semibold">ทิป <span class="font-normal text-muted-foreground">(ถ้ามี · ใส่เฉพาะคนที่ได้)</span></legend>
-          <div v-for="t in therapists" :key="t.employee_id" class="grid grid-cols-[minmax(0,1fr)_8.5rem] items-center gap-3">
-            <label :for="`tip-${t.employee_id}`" class="min-w-0">
-              <span class="block truncate text-[15px] font-medium text-heading">{{ t.nickname }}</span>
+          <div v-for="t in therapists" :key="tipKey(t)" class="grid grid-cols-[minmax(0,1fr)_8.5rem] items-center gap-3">
+            <label :for="`tip-${tipKey(t)}`" class="min-w-0">
+              <span class="block truncate text-[15px] font-medium text-heading">{{ t.nickname }}<span v-if="!t.employee_id" class="ml-1.5 text-xs font-normal text-brand-accent">หมอวิ่ง</span></span>
               <span v-if="t.services" class="block truncate text-xs text-muted-foreground">{{ t.services }}</span>
             </label>
             <TextField
-              :id="`tip-${t.employee_id}`"
-              v-model="tipInput[t.employee_id]"
+              :id="`tip-${tipKey(t)}`"
+              v-model="tipInput[tipKey(t)]"
               inputmode="decimal"
               placeholder="0"
               suffix="บาท"
@@ -524,22 +530,22 @@ async function submitRefund() {
         </p>
         <div v-else class="grid gap-3">
           <p class="m-0 text-[15px] text-muted-foreground">
-            ให้ลูกค้าโอน <span class="num font-semibold text-heading">{{ formatBaht(grandTotal) }}</span><template v-if="tipTotal > 0"> (รวมทิป <span class="num">{{ formatBaht(tipTotal) }}</span>)</template> แล้วถ่ายรูปสลิป
+            ให้ลูกค้าโอน <span class="num font-semibold text-heading">{{ formatBaht(grandTotal) }}</span><template v-if="tipTotal > 0"> (รวมทิป <span class="num">{{ formatBaht(tipTotal) }}</span>)</template> แล้วแนบรูปสลิป
           </p>
           <label
             v-if="!slip"
             class="flex cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-dashed border-input px-4 py-4 text-[15px] font-medium text-heading hover:bg-muted focus-within:ring-3 focus-within:ring-ring/50"
             :class="slipUploading || !(amount > 0) ? 'pointer-events-none opacity-50' : ''"
           >
-            <input type="file" accept="image/*" capture="environment" class="sr-only" :disabled="slipUploading || !(amount > 0)" @change="onSlipSelected">
-            <Camera class="size-5 text-brand-accent" /> {{ slipUploading ? 'กำลังอัปโหลด…' : 'ถ่ายรูปสลิป' }}
+            <input type="file" accept="image/*" class="sr-only" :disabled="slipUploading || !(amount > 0)" @change="onSlipSelected">
+            <Camera class="size-5 text-brand-accent" /> {{ slipUploading ? 'กำลังอัปโหลด…' : 'ถ่าย/เลือกรูปสลิป' }}
           </label>
           <div v-else class="flex items-center justify-between gap-3 rounded-lg bg-success-soft px-4 py-3 text-[15px] text-success-ink">
             <span class="flex items-center gap-2"><CircleCheck class="size-5" /> แนบสลิปแล้ว</span>
             <span class="flex gap-1">
               <Button type="button" size="sm" variant="ghost" @click="viewSlip(slip.slip_path)">ดู</Button>
               <label class="inline-flex h-8 cursor-pointer items-center rounded-lg px-3 text-sm font-medium hover:bg-success-soft/60">
-                <input type="file" accept="image/*" capture="environment" class="sr-only" :disabled="slipUploading" @change="onSlipSelected">ถ่ายใหม่
+                <input type="file" accept="image/*" class="sr-only" :disabled="slipUploading" @change="onSlipSelected">เปลี่ยนรูป
               </label>
             </span>
           </div>

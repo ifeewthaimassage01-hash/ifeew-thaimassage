@@ -112,11 +112,12 @@ async function loadJobs() {
       : []
     const orderOf = new Map((invoices ?? []).map((v) => [v.id, v.service_order_id]))
     const tips = orderOf.size
-      ? await must(supabase.from('tips').select('invoice_id, employee_id, amount, method')
+      ? await must(supabase.from('tips').select('invoice_id, employee_id, freelance_name, amount, method')
         .in('invoice_id', [...orderOf.keys()]).neq('status', 'VOID'))
       : []
     for (const t of tips ?? []) {
-      const job = all.findLast((j) => j.orderId === orderOf.get(t.invoice_id ?? '') && j.employeeId === t.employee_id)
+      const job = all.findLast((j) => j.orderId === orderOf.get(t.invoice_id ?? '')
+        && (t.employee_id ? j.employeeId === t.employee_id : !j.employeeId && j.therapist === t.freelance_name))
       if (!job) continue
       if (t.method === 'CASH') job.tipCash += Number(t.amount)
       else job.tipTransfer += Number(t.amount)
