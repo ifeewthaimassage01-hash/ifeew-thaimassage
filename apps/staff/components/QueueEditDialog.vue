@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // เจ้าของร้านแก้คิวที่นวดเสร็จแล้ว: หมอ / บริการ / วิธีรับเงิน (migration 087–088)
 //   สิทธิ์และกติกาทั้งหมดบังคับที่ฐานข้อมูล — หน้านี้แค่แสดงและส่งคำสั่ง
-import { Camera, CircleCheck } from '@lucide/vue'
+import { CircleCheck } from '@lucide/vue'
 import { bangkokTime, formatBaht, formatDuration } from '@ifeew/shared'
 
 type Method = 'CASH' | 'BANK_TRANSFER' | 'QR'
@@ -316,13 +316,9 @@ async function save() {
                   <p v-if="slipId" class="m-0 flex items-center gap-2 rounded-lg bg-success-soft px-4 py-3 text-[15px] text-success-ink">
                     <CircleCheck class="size-5" /> แนบสลิปแล้ว
                   </p>
-                  <label
-                    class="flex h-12 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-border text-[15px] font-medium text-heading hover:bg-secondary"
-                    :class="uploading && 'pointer-events-none opacity-50'"
-                  >
-                    <input type="file" accept="image/*" class="sr-only" :disabled="uploading" @change="onSlipSelected">
-                    <Camera class="size-5 text-brand-accent" /> {{ uploading ? 'กำลังอัปโหลด…' : slipId ? 'เปลี่ยนรูปสลิป' : 'แนบรูปสลิป' }}
-                  </label>
+                  <p v-if="uploading" class="m-0 text-sm text-muted-foreground">กำลังอัปโหลด…</p>
+                  <p v-else-if="slipId" class="m-0 text-sm text-muted-foreground">เปลี่ยนรูปสลิป</p>
+                  <ImagePicker :disabled="uploading" @change="onSlipSelected" />
                 </template>
               </template>
             </template>

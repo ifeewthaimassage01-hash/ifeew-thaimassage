@@ -2,7 +2,7 @@
 // ชำระเงินของ Order: ออก Invoice ให้อัตโนมัติ (ข้ามขั้นร่าง · หักมัดจำอัตโนมัติ) → รับเงิน (เงินสด / โอน+สลิป — QR รวมกับโอน)
 //   + ทิปแยกรายหมอ (หลายคนในบิลเดียว) ผ่าน pos_record_payment_tips (migration 074)
 // ยกเลิกบิล (Void ต้องมีเหตุผล) / คืนเงิน (OWNER) — ใบเสร็จเก็บในระบบเท่านั้น
-import { ArrowLeft, Banknote, Camera, Check, CircleCheck, QrCode } from '@lucide/vue'
+import { ArrowLeft, Banknote, Check, CircleCheck, QrCode } from '@lucide/vue'
 import {
   formatBaht,
   formatDuration,
@@ -532,23 +532,18 @@ async function submitRefund() {
           <p class="m-0 text-[15px] text-muted-foreground">
             ให้ลูกค้าโอน <span class="num font-semibold text-heading">{{ formatBaht(grandTotal) }}</span><template v-if="tipTotal > 0"> (รวมทิป <span class="num">{{ formatBaht(tipTotal) }}</span>)</template> แล้วแนบรูปสลิป
           </p>
-          <label
-            v-if="!slip"
-            class="flex cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-dashed border-input px-4 py-4 text-[15px] font-medium text-heading hover:bg-muted focus-within:ring-3 focus-within:ring-ring/50"
-            :class="slipUploading || !(amount > 0) ? 'pointer-events-none opacity-50' : ''"
-          >
-            <input type="file" accept="image/*" class="sr-only" :disabled="slipUploading || !(amount > 0)" @change="onSlipSelected">
-            <Camera class="size-5 text-brand-accent" /> {{ slipUploading ? 'กำลังอัปโหลด…' : 'ถ่าย/เลือกรูปสลิป' }}
-          </label>
-          <div v-else class="flex items-center justify-between gap-3 rounded-lg bg-success-soft px-4 py-3 text-[15px] text-success-ink">
-            <span class="flex items-center gap-2"><CircleCheck class="size-5" /> แนบสลิปแล้ว</span>
-            <span class="flex gap-1">
+          <template v-if="!slip">
+            <ImagePicker :disabled="slipUploading || !(amount > 0)" @change="onSlipSelected" />
+            <p v-if="slipUploading" class="m-0 text-sm text-muted-foreground">กำลังอัปโหลด…</p>
+          </template>
+          <template v-else>
+            <div class="flex items-center justify-between gap-3 rounded-lg bg-success-soft px-4 py-3 text-[15px] text-success-ink">
+              <span class="flex items-center gap-2"><CircleCheck class="size-5" /> แนบสลิปแล้ว</span>
               <Button type="button" size="sm" variant="ghost" @click="viewSlip(slip.slip_path)">ดู</Button>
-              <label class="inline-flex h-8 cursor-pointer items-center rounded-lg px-3 text-sm font-medium hover:bg-success-soft/60">
-                <input type="file" accept="image/*" class="sr-only" :disabled="slipUploading" @change="onSlipSelected">เปลี่ยนรูป
-              </label>
-            </span>
-          </div>
+            </div>
+            <p class="m-0 text-sm text-muted-foreground">เปลี่ยนรูป</p>
+            <ImagePicker :disabled="slipUploading" @change="onSlipSelected" />
+          </template>
         </div>
 
         <Button size="lg" class="h-12 w-full text-base" :disabled="!canPay || saving" @click="pay">

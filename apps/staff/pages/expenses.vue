@@ -3,7 +3,7 @@
 // แก้: เจ้าของร้านเท่านั้น (migration 104)
 // ยกเลิก: เจ้าของร้านยกเลิกได้ทันที; พนักงานส่งคำขอให้เจ้าของร้าน
 // OWNER: รายจ่ายสำนักงานใหญ่, อนุมัติ/ปฏิเสธคำขอยกเลิก
-import { Camera, EllipsisVertical, Fuel, Image as ImageIcon, Pencil, Plus, ReceiptText } from '@lucide/vue'
+import { EllipsisVertical, Fuel, Image as ImageIcon, Pencil, Plus, ReceiptText } from '@lucide/vue'
 import { addDays, bangkokToday, formatBaht, type ExpenseRow } from '@ifeew/shared'
 
 
@@ -322,10 +322,8 @@ async function rejectVoid(r: ExpenseRow) {
           <TextareaField v-model="form.note" label="จ่ายค่าอะไร" rows="2" placeholder="เช่น ซื้อน้ำมันนวด 2 ขวด" />
           <div class="grid gap-2">
             <span class="text-sm font-medium text-heading">รูปใบเสร็จ / หลักฐาน</span>
-            <label class="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-input bg-muted px-4 py-4 text-[15px] text-heading hover:bg-muted focus-within:ring-3 focus-within:ring-ring/50">
-              <input type="file" accept="image/*" class="sr-only" @change="onPhoto">
-              <Camera class="size-5 text-brand-accent" /> {{ photo || editing?.photo_path ? 'เปลี่ยนรูป' : 'ถ่าย/เลือกรูปหลักฐาน' }}
-            </label>
+            <p v-if="photo || editing?.photo_path" class="m-0 text-sm text-muted-foreground">เปลี่ยนรูป</p>
+            <ImagePicker @change="onPhoto" />
             <img v-if="photoPreview" :src="photoPreview" alt="รูปหลักฐาน" class="max-h-48 rounded-lg border border-border object-contain">
           </div>
           <TextField v-if="isOwner" v-model="form.occurredOn" type="date" label="วันที่จ่าย" :max="bangkokToday()" />
