@@ -7,7 +7,8 @@ import { bangkokToday } from '@ifeew/shared'
 
 definePageMeta({ ownerOnly: true })
 
-interface StatementRow { date: string; time: string | null; branch: string | null; branch_code: string | null; title: string; detail: string | null; method: string | null; tip?: string | null; in: number; out: number }
+interface StatementRow { date: string; time: string | null; branch: string | null; branch_code: string | null; title: string; detail: string | null; method: string | null; tip?: string | null; in: number; out: number; slips?: Slip[] }
+interface Slip { kind: 'payment' | 'deposit' | 'expense'; path: string }
 interface Statement {
   company: { name: string; legal_name: string | null; tax_id: string | null } | null
   branch: { name: string; code: string; address: string | null; phone: string | null } | null
@@ -85,6 +86,36 @@ function mark(r: { in: number; method: string | null }) {
   const icon = r.method === 'โอน' ? ArrowLeftRight : r.method === 'QR' ? QrCode : Wallet
   return { icon, cls: 'bg-secondary text-secondary-foreground' }
 }
+// กดรายการ = ดูรายละเอียดเต็ม (ชื่อยาว ทิป และยอดของรายการนั้น)
+const picked = ref<(typeof rows.value)[number] | null>(null)
+const pickedNote = computed(() => {
+  const r = picked.value
+  return r ? [longDate(r.date), r.time ? `${r.time} น.` : null, r.branch ?? 'ส่วนกลาง'].filter(Boolean).join(' · ') : ''
+})
+const viewing = ref<string | null>(null) // รูปที่เปิดดูเต็ม
+watch(picked, () => (viewing.value = null))
+// รูปสลิป/หลักฐานของรายการที่เปิดอยู่ (ลิงก์ชั่วคราว โหลดเมื่อกดดูเท่านั้น)
+const { call } = useEdgeFunction()
+const slipImages = ref<Array<{ url: string | null }>>([])
+const slipsLoading = ref(false)
+async function slipUrl({ kind, path }: Slip) {
+  if (kind === 'payment') return (await call<{ url: string }>('payment-slip-url', { slip_path: path })).url
+  const bucket = kind === 'deposit' ? 'booking-slips' : 'expense-photos'
+  const { data, error } = await supabase.storage.from(bucket).createSignedUrl(path, 600)
+  if (error) throw error
+  return data.signedUrl
+}
+watch(picked, async (r) => {
+  slipImages.value = []
+  slipsLoading.value = !!r?.slips?.length
+  if (!r?.slips?.length) return
+  const images = await Promise.all(r.slips.map(async (x) => ({ url: await slipUrl(x).catch(() => null) })))
+  if (picked.value !== r) return // กดรายการอื่นไปแล้ว
+  slipImages.value = images
+  slipsLoading.value = false
+})
+// โอน/QR แต่ไม่มีรูป (เช่น ยืนยันเอง) — บอกให้รู้ว่าไม่มี ไม่ใช่โหลดไม่ขึ้น
+const missingSlip = computed(() => picked.value?.slips?.length === 0 && /โอน|QR/.test(picked.value.method ?? ''))
 const money = (n: number) => n.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const signed = (n: number) => (n < 0 ? `-${money(-n)}` : money(n))
 const shortDate = (d: string) => new Date(`${d}T12:00:00+07:00`).toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit', year: '2-digit', timeZone: 'Asia/Bangkok' })
@@ -166,7 +197,12 @@ function downloadPdf() {
             </p>
           </header>
           <ul class="m-0 grid list-none divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card p-0">
-            <li v-for="(r, i) in g.list" :key="i" class="grid grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-x-2.5 px-3 py-2 sm:grid-cols-[2rem_minmax(0,1fr)_auto_7rem]">
+            <li v-for="(r, i) in g.list" :key="i">
+              <button
+                type="button"
+                class="grid w-full cursor-pointer grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-x-2.5 px-3 py-2 text-left hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset sm:grid-cols-[2rem_minmax(0,1fr)_auto_7rem]"
+                @click="picked = r"
+              >
               <span class="mt-0.5 grid size-8 place-items-center rounded-full" :class="mark(r).cls" aria-hidden="true">
                 <component :is="mark(r).icon" class="size-4" />
               </span>
@@ -187,6 +223,7 @@ function downloadPdf() {
                 <span v-else-if="r.out" class="text-xs text-muted-foreground">ค่าแรง −{{ money(r.out) }}</span>
               </div>
               <span class="num hidden text-right text-xs leading-5 text-muted-foreground sm:block">{{ signed(r.balance) }}</span>
+              </button>
             </li>
           </ul>
         </section>
@@ -196,6 +233,67 @@ function downloadPdf() {
         </p>
       </template>
     </div>
+
+    <!-- รายละเอียดรายการที่กด: ยอดเงินเป็นตัวหลัก → ส่วนแบ่ง → สลิป -->
+    <Dialog :open="!!picked" @update:open="(v) => !v && (picked = null)">
+      <DialogContent v-if="picked" class="max-h-[90dvh] gap-3 overflow-y-auto p-4 sm:max-w-md">
+        <DialogHeader class="gap-0.5 pr-8 text-left">
+          <DialogTitle class="leading-snug">{{ splitTitle(picked.title).main }}</DialogTitle>
+          <DialogDescription>{{ pickedNote }}</DialogDescription>
+        </DialogHeader>
+
+        <div class="grid justify-items-center gap-1 rounded-xl px-4 py-3" :class="picked.in ? 'bg-success-soft text-success-ink' : 'bg-danger-soft text-danger-ink'">
+          <span class="flex items-center gap-1.5 text-[13px] font-medium">
+            <component :is="mark(picked).icon" class="size-4" aria-hidden="true" />
+            {{ picked.in ? 'เงินเข้า' : 'เงินออก' }}<template v-if="picked.method"> · {{ picked.method }}</template>
+          </span>
+          <span class="num text-3xl leading-tight font-semibold">{{ picked.in ? `+${money(picked.in)}` : `−${money(picked.out)}` }}</span>
+        </div>
+
+        <dl class="num m-0 divide-y divide-border rounded-xl border border-border px-3.5 text-sm">
+          <div v-if="splitTitle(picked.title).who" class="flex justify-between gap-4 py-2">
+            <dt class="shrink-0 text-muted-foreground">หมอ</dt><dd class="m-0 min-w-0 text-right break-words text-heading">{{ splitTitle(picked.title).who }}</dd>
+          </div>
+          <div v-if="picked.in && picked.out" class="flex justify-between gap-4 py-2">
+            <dt class="shrink-0 text-muted-foreground">ค่าแรงหมอ</dt><dd class="m-0 min-w-0 text-right break-words text-danger-ink">−{{ money(picked.out) }}</dd>
+          </div>
+          <div v-if="picked.in && picked.out" class="flex justify-between gap-4 py-2">
+            <dt class="shrink-0 text-muted-foreground">ร้านได้</dt><dd class="m-0 min-w-0 text-right break-words font-semibold text-heading">{{ signed(picked.in - picked.out) }}</dd>
+          </div>
+          <div v-if="picked.tip" class="flex justify-between gap-4 py-2">
+            <dt class="shrink-0 text-muted-foreground">ทิป (ไม่นับในยอด)</dt><dd class="m-0 min-w-0 text-right break-words text-heading">{{ picked.tip }}</dd>
+          </div>
+          <div v-if="picked.detail" class="flex justify-between gap-4 py-2">
+            <dt class="shrink-0 text-muted-foreground">รายละเอียด</dt><dd class="m-0 min-w-0 text-right break-words text-heading">{{ picked.detail }}</dd>
+          </div>
+          <div class="flex justify-between gap-4 py-2">
+            <dt class="shrink-0 text-muted-foreground">คงเหลือหลังรายการ</dt><dd class="m-0 min-w-0 text-right break-words text-heading">{{ signed(picked.balance) }}</dd>
+          </div>
+        </dl>
+
+        <p v-if="slipsLoading" class="m-0 text-sm text-muted-foreground">กำลังโหลดรูปสลิป…</p>
+        <p v-else-if="missingSlip" class="m-0 text-sm text-muted-foreground">รายการนี้ไม่มีรูปสลิป</p>
+        <div v-if="slipImages.length" class="grid gap-2">
+          <p class="m-0 flex items-baseline justify-between gap-2 text-sm font-medium text-heading">
+            {{ picked.slips?.[0]?.kind === 'payment' ? 'สลิปของบิลนี้' : 'รูปสลิป / หลักฐาน' }}
+            <span class="text-xs font-normal text-muted-foreground">แตะรูปเพื่อขยาย</span>
+          </p>
+          <template v-for="(img, n) in slipImages" :key="n">
+            <button
+              v-if="img.url"
+              type="button"
+              class="cursor-zoom-in overflow-hidden rounded-xl border border-border bg-muted p-0 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+              aria-label="เปิดรูปเต็ม"
+              @click="viewing = img.url"
+            >
+              <img :src="img.url" alt="สลิปโอนเงิน" class="mx-auto block h-[28dvh] min-h-44 w-full object-contain">
+            </button>
+            <p v-else class="m-0 text-sm text-danger-ink">โหลดรูปไม่สำเร็จ ลองปิดแล้วเปิดใหม่</p>
+          </template>
+        </div>
+      </DialogContent>
+    </Dialog>
+    <ImageViewer v-if="viewing" open title="สลิป" :note="pickedNote" :url="viewing" @close="viewing = null" />
 
     <!-- เอกสารสำหรับพิมพ์ / PDF (แสดงเฉพาะตอนพิมพ์) · สีกำหนดตายตัว ไม่ขึ้นกับธีมมืด/สว่างของเครื่อง -->
     <Teleport to="body">

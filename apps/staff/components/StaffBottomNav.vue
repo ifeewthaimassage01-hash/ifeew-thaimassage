@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
-import { CalendarCheck, LayoutDashboard, ListOrdered, ReceiptText, Store, Wallet } from '@lucide/vue'
+import { CalendarCheck, LayoutDashboard, ListOrdered, House, ReceiptText, Store, Wallet } from '@lucide/vue'
 
 // แถบเมนูล่างสำหรับมือถือ (<768) — ทางลัดงานประจำวันที่ใช้บ่อย
-//   เจ้าของร้าน 5 ช่อง (มีแดชบอร์ด) · พนักงาน 5 ช่อง (มีรายได้ของฉัน) ไม่มีแดชบอร์ด (หน้า / พาไปหน้าร้าน)
+//   เจ้าของร้าน 5 ช่อง (มีแดชบอร์ด) · พนักงาน 6 ช่อง (มีหน้าหลักและรายได้ของฉัน)
 const route = useRoute()
 const { isOwner } = useAccess()
 
@@ -18,7 +18,7 @@ const myPay: Item = { to: '/my-pay', label: 'รายได้', icon: Wallet }
 const items = computed<Item[]>(() =>
   isOwner.value
     ? [{ to: '/', label: 'แดชบอร์ด', icon: LayoutDashboard, exact: true }, ...daily, expenses]
-    : [...daily, expenses, myPay],
+    : [{ to: '/', label: 'หน้าหลัก', icon: House, exact: true }, ...daily, expenses, myPay],
 )
 
 // จำนวนช่องเท่าจำนวนเมนูเสมอ (เขียนชื่อคลาสเต็มให้ Tailwind หาเจอ)

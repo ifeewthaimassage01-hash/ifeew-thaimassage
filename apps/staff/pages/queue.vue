@@ -2,7 +2,7 @@
 // คิววันนี้ของสาขา (Realtime): เรียกคิว/เลือกหมอ, หมอรับคิว, เริ่ม-จบบริการ, ยกเลิก
 // มือถือ: แท็บ รอเรียก / กำลังให้บริการ / เสร็จ-ยกเลิก · จอใหญ่แสดงครบทุกคอลัมน์
 // Phase 6: เปลี่ยนหมอระหว่างบริการ, เปลี่ยนเวลา, เพิ่มบริการ, ย้อนเริ่ม/จบ (15 นาที), หมอกดคิวด้วย PIN โดยไม่ต้อง logout หน้าร้าน
-import { Banknote, CircleCheck, Clock, EllipsisVertical, HandHeart, History, Hourglass, KeyRound, Pencil, Users } from '@lucide/vue'
+import { Banknote, CircleCheck, Clock, EllipsisVertical, GripVertical, HandHeart, History, Hourglass, KeyRound, Pencil, Users } from '@lucide/vue'
 import {
   QUEUE_OVERDUE_MINUTES,
   QUEUE_UNDO_MINUTES,
@@ -44,7 +44,7 @@ const panels = computed(() => {
   if (mobileTab.value === 'done') return [columns[2]!]
   return [{ key: 'active' as const, title: 'คิวตอนนี้' }]
 })
-// รวมกลุ่ม: ย้ายคิวทั้งออเดอร์ไปอยู่กับออเดอร์อื่นของวันนี้ (pos_merge_orders — migration 049)
+// รวมบิล: ย้ายคิวทั้งออเดอร์ไปอยู่กับออเดอร์อื่นของวันนี้ (pos_merge_orders — migration 049)
 const activeItems = (o: PosOrder) => o.items.filter((i) => i.queue_status !== 'CANCELLED')
 function groupLabel(o: PosOrder) {
   const nums = activeItems(o).map((i) => i.queue_number).sort((a, b) => a - b)
@@ -84,7 +84,7 @@ async function merge(r: Row) {
   try {
     await must(supabase.rpc('pos_merge_orders_many', { p_order_ids: [r.order.order_id, ...mergePicked.value] }))
     mergeDialog.value = false
-    ok(`รวม ${mergePicked.value.length + 1} กลุ่มเป็นกลุ่มเดียวแล้ว`)
+    ok(`รวม ${mergePicked.value.length + 1} กลุ่มเป็นบิลเดียวแล้ว`)
     await load()
   } catch (e) {
     fail(e)
@@ -92,6 +92,27 @@ async function merge(r: Row) {
     busy.value = null
   }
 }
+
+// ลากคิวไปวางบนคิวของอีกกลุ่ม = เปิดหน้าต่างรวมบิลโดยเลือกปลายทางไว้ให้ (การรวมย้อนกลับไม่ได้ จึงต้องกดยืนยัน)
+const rowById = (id: string) => panels.value.flatMap((c) => byColumn(c.key)).find((r) => r.queue_id === id)
+// คู่ที่รวมได้ [ฝั่งที่ย้าย, ฝั่งปลายทาง] — ลากทิศไหนก็ได้ (เช่น ลากคิวจากการจองไปหาคิวหน้าร้าน)
+function mergePair(sourceId: string, targetId: string): [Row, Row] | null {
+  const a = rowById(sourceId)
+  const b = rowById(targetId)
+  if (!a || !b) return null
+  const fits = (x: Row, y: Row) => canMerge(x) && mergeTargets(x).some((o) => o.order_id === y.order.order_id)
+  return fits(a, b) ? [a, b] : fits(b, a) ? [b, a] : null
+}
+const { dragId, overId, point: dragPoint, start: startDrag } = useDragDrop({
+  canDrop: (source, target) => !!mergePair(source, target),
+  onDrop: (source, target) => {
+    const pair = mergePair(source, target)
+    if (!pair) return
+    openMerge(pair[0])
+    mergePicked.value = [pair[1].order.order_id]
+  },
+})
+const dragRow = computed(() => (dragId.value ? rowById(dragId.value) : undefined))
 
 // จัดกลุ่มคิวในกล่องตามออเดอร์ (มาด้วยกัน) โดยคงลำดับเลขคิว — กลุ่มอยู่ตำแหน่งของคิวแรกในกลุ่ม
 function groupsOf(key: ColumnKey) {
@@ -792,10 +813,19 @@ async function submitClock(pin: string) {
         <article
           v-for="r in g.rows"
           :key="r.queue_id"
+          :data-drop-id="r.queue_id"
           class="grid grid-cols-1 gap-2 rounded-lg border bg-card px-3 py-2.5"
-          :class="[isOverdue(r) ? 'border-danger ring-1 ring-danger/40' : newIds.has(r.queue_id) ? 'border-primary ring-2 ring-primary/30' : 'border-border', c.key === 'done' ? 'opacity-70' : '']"
+          :class="[overId === r.queue_id ? 'outline-3 outline-primary' : '', dragId === r.queue_id ? 'opacity-50' : '', isOverdue(r) ? 'border-danger ring-1 ring-danger/40' : newIds.has(r.queue_id) ? 'border-primary ring-2 ring-primary/30' : 'border-border', c.key === 'done' ? 'opacity-70' : '']"
         >
           <div class="flex items-center gap-3">
+            <!-- ที่จับสำหรับลากไปรวมบิล (คีย์บอร์ดใช้เมนู ⋮ แทน) -->
+            <span
+              v-if="canMerge(r)"
+              class="-mr-2 -ml-2 grid shrink-0 cursor-grab touch-none place-items-center self-stretch px-1 text-muted-soft select-none [-webkit-touch-callout:none]"
+              title="ลากไปวางบนคิวอื่นเพื่อรวมบิล"
+              aria-hidden="true"
+              @pointerdown="startDrag($event, r.queue_id)"
+            ><GripVertical class="size-5" /></span>
             <!-- แตะส่วนนี้ = ดูรายละเอียดคิว -->
             <div
               role="button"
@@ -857,7 +887,7 @@ async function submitClock(pin: string) {
                 </template>
                 <DropdownMenuItem v-if="canUndoComplete(r)" @select="openUndo(r)">ย้อนเป็นกำลังนวด</DropdownMenuItem>
                 <DropdownMenuItem v-if="canMerge(r)" @select="openMerge(r)">
-                  <Users /> รวมกับกลุ่มอื่น
+                  <Users /> รวมบิล
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   v-if="['WAITING', 'CALLED', 'ACCEPTED', 'IN_SERVICE'].includes(r.queue_status) || awaitingPayment(r)"
@@ -887,6 +917,13 @@ async function submitClock(pin: string) {
         </div>
       </section>
     </div>
+
+    <!-- ป้ายลอยตามนิ้ว/เมาส์ระหว่างลาก -->
+    <div
+      v-if="dragRow"
+      class="num pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full rounded-full bg-primary px-3 py-1.5 text-sm font-semibold whitespace-nowrap text-primary-foreground shadow-lg"
+      :style="{ left: `${dragPoint.x}px`, top: `${dragPoint.y - 16}px` }"
+    >คิว {{ formatQueueNumber(dragRow.queue_number) }} · {{ overId ? 'ปล่อยเพื่อรวมบิล' : 'ลากไปวางบนคิวอื่น' }}</div>
 
     <!-- รายละเอียดคิว -->
     <Dialog :open="!!detail" @update:open="(v) => !v && (detailId = null)">
@@ -1015,11 +1052,11 @@ async function submitClock(pin: string) {
     <!-- อยู่หลังหน้าต่างคิววันก่อน: เปิดซ้อนด้านบน ปิดแล้วกลับไปที่รายการเดิม -->
     <QueueEditDialog :queue-id="editTarget?.id ?? null" :title="editTarget?.title ?? ''" @close="editTarget = null" @saved="onEdited" />
 
-    <!-- รวมกับกลุ่มอื่น -->
+    <!-- รวมบิล -->
     <Dialog v-model:open="mergeDialog">
       <DialogContent class="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>รวมกับกลุ่มอื่น</DialogTitle>
+          <DialogTitle>รวมบิล</DialogTitle>
           <DialogDescription v-if="mergeRow">
             รวม{{ groupLabel(mergeRow.order) }} กับกลุ่มที่เลือก (เลือกได้หลายกลุ่ม · ตอนรับเงินจะรวมเป็นบิลเดียว · เลขคิวไม่เปลี่ยน · กลุ่มที่จ่ายแล้วนับเงินนั้นเป็นการชำระครั้งแรกของบิลรวม)
           </DialogDescription>
@@ -1049,7 +1086,7 @@ async function submitClock(pin: string) {
         <DialogFooter class="gap-2">
           <Button variant="outline" @click="mergeDialog = false">ยกเลิก</Button>
           <Button :disabled="!mergePicked.length || !!busy" @click="mergeRow && merge(mergeRow)">
-            <template v-if="mergePicked.length">รวม {{ mergePicked.length + 1 }} กลุ่ม</template><template v-else>รวมกลุ่ม</template>
+            <template v-if="mergePicked.length">รวมบิล {{ mergePicked.length + 1 }} กลุ่ม</template><template v-else>รวมบิล</template>
           </Button>
         </DialogFooter>
       </DialogContent>

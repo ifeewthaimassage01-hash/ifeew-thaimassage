@@ -155,6 +155,21 @@
     scrollbar-color: var(--muted-soft) transparent;
     accent-color: var(--primary);
   }
+  /* iOS เท่านั้น: ช่องวันที่แบบ native ไม่ยอมหดตาม w-full ตัวเลขอยู่กลาง และความสูงยุบเมื่อยังไม่เลือกวัน */
+  @supports (-webkit-touch-callout: none) {
+    input[type='date'] {
+      -webkit-appearance: none;
+      appearance: none;
+      display: flex;
+      align-items: center;
+      min-width: 0;
+    }
+    input[type='date']::-webkit-date-and-time-value {
+      min-height: 1.5em;
+      margin: 0;
+      text-align: left;
+    }
+  }
 }
 
 @utility scrollbar-hidden {

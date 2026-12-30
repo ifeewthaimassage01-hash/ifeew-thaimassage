@@ -135,7 +135,8 @@ function download(name: string, csv: string) {
   a.href = url
   a.download = name
   a.click()
-  URL.revokeObjectURL(url)
+  // รอก่อนลบ URL: ลบทันที iOS Safari อาจยังอ่านไฟล์ไม่ทัน
+  setTimeout(() => URL.revokeObjectURL(url), 30_000)
 }
 function exportCsv() {
   if (tab.value === 'finance' && report.value) {

@@ -1351,6 +1351,17 @@ export type Database = {
       pos_close_session: { Args: { p_session_id: string; p_actual_cash: number; p_note: string | null }; Returns: Json }
       pos_review_session: { Args: { p_session_id: string; p_approve: boolean; p_note: string | null }; Returns: undefined }
       pos_sessions_list: { Args: { p_branch_id: string; p_from: string; p_to: string }; Returns: Json }
+      owner_record_staff_expense: {
+        Args: {
+          p_amount: number
+          p_branch_id: string
+          p_company_id: string
+          p_note: string
+          p_occurred_on: string
+          p_photo_path: string
+        }
+        Returns: string
+      }
       pos_record_expense: {
         Args: {
           p_company_id: string

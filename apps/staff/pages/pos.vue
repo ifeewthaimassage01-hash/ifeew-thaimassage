@@ -3,7 +3,7 @@
 //   หน้าหลักมี 2 ทางเลือกชัด ๆ (รับลูกค้าใหม่ / ลูกค้าที่จองไว้) + รายชื่อลูกค้าวันนี้ (แต่ละคนมีปุ่มหลักปุ่มเดียว)
 //   รับลูกค้า = ทำทีละขั้น: 1) ใครมา → 2) เลือกบริการ (การ์ด ไม่ใช่ dropdown) → 3) เลือกเวลา + ยืนยัน → เลขคิว
 // กะเปิดอัตโนมัติ (migration 031) · ร้านไม่มีเครื่องพิมพ์: แจ้งเลขคิวที่แสดงบนจอแก่ลูกค้า
-import { ArrowLeft, CalendarCheck, Check, ChevronRight, Clock, Plus, UserPlus, X } from '@lucide/vue'
+import { ArrowLeft, CalendarCheck, Check, ChevronDown, ChevronRight, Clock, Plus, UserPlus, X } from '@lucide/vue'
 import {
   bangkokTime,
   formatBaht,
@@ -61,7 +61,7 @@ async function goToQueue() {
 onBeforeUnmount(stopCountdown)
 
 // ---------------------------------------------------------------------------
-// ลูกค้าวันนี้ที่ยังนวดไม่เสร็จ — หน้าร้านไม่มีเรื่องเงิน (นวดเสร็จแล้วไปเก็บเงินที่หน้าคิว)
+// หน้าร้านไม่มีเรื่องเงินและไม่แสดงรายการคิว (ดูคิว/เก็บเงินที่หน้าคิว)
 // ---------------------------------------------------------------------------
 // เตียงและอุปกรณ์ตอนนี้ (ข้อมูลเดียวกับแดชบอร์ด) — โหลดใหม่เมื่อกระดานคิวเปลี่ยน (realtime) และทุก 30 วินาที
 //   (เตียงที่จองล่วงหน้าเริ่ม "ใช้อยู่" เองเมื่อถึงเวลา โดยไม่มีอะไรเปลี่ยนใน DB)
@@ -73,19 +73,6 @@ async function loadResources() {
 }
 watch(() => [board.value, activeBranch.value?.branch_id], loadResources, { immediate: true })
 useLiveInterval(loadResources, 30_000)
-
-// รายการที่ยังนับ (ไม่รวมคิวที่ยกเลิก)
-const liveItems = (o: PosOrder) => o.items.filter((i) => i.queue_status !== 'CANCELLED')
-const inProgress = (o: PosOrder) => o.items.some((i) => ['WAITING', 'CALLED', 'ACCEPTED', 'IN_SERVICE'].includes(i.queue_status))
-const activeOrders = computed(() =>
-  [...(board.value?.orders ?? [])].reverse().filter((o) => o.status !== 'CANCELLED' && inProgress(o)),
-)
-const itemChip = (i: PosOrder['items'][number]) =>
-  i.queue_status === 'IN_SERVICE'
-    ? { label: 'กำลังนวด', cls: 'bg-success-soft text-success-ink' }
-    : i.queue_status === 'COMPLETED'
-      ? { label: 'เสร็จแล้ว', cls: 'bg-secondary text-heading' }
-      : { label: 'รอคิว', cls: 'bg-pending-soft text-pending-ink' }
 
 // ---------------------------------------------------------------------------
 // การจองวันนี้ที่รอเช็กอิน
@@ -201,6 +188,17 @@ const catalogGroups = computed(() => {
   return cats
 })
 const countOf = (id: string) => picked.value.filter((x) => x === id).length
+
+// การ์ดบริการเป็น dropdown: กดชื่อเพื่อเปิด/ปิดรายการเวลา
+const openServices = ref(new Set<string>())
+// เปิดแล้วเลื่อนการ์ดขึ้นไปอยู่บนสุดของจอ (ใต้แถบหัว — ดู scroll-mt ที่การ์ด)
+async function toggleService(id: string, e: MouseEvent) {
+  if (openServices.value.delete(id)) return
+  openServices.value.add(id)
+  const card = (e.currentTarget as HTMLElement).parentElement
+  await nextTick()
+  card?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
 const total = computed(() => picked.value.reduce((sum, id) => sum + Number(optionOf(id)?.price ?? 0), 0))
 const steps = computed(() => (checkinMode.value ? ['เลือกหมอ'] : ['เลือกบริการ', 'เลือกเวลา', 'เลือกหมอ']))
 const stepIndex = computed(() => (checkinMode.value ? 0 : step.value - 2))
@@ -415,27 +413,32 @@ async function submitWalkIn() {
 
     <!-- ================================ หน้าหลัก ================================ -->
     <div v-if="screen === 'home'" class="grid gap-6">
-      <div class="grid gap-2.5">
+      <div class="grid gap-3">
         <button
           type="button"
-          class="flex items-center gap-2 rounded-xl bg-primary p-2.5 text-left text-primary-foreground shadow-soft transition-colors hover:bg-primary-hover focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:outline-none"
+          class="flex min-h-24 items-center gap-4 rounded-2xl bg-primary p-4 text-left text-primary-foreground shadow-soft transition-colors hover:bg-primary-hover focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:outline-none"
           @click="startWalkIn()"
         >
-          <span class="grid size-8 shrink-0 place-items-center rounded-full bg-white/20"><UserPlus class="size-4" /></span>
+          <span class="grid size-14 shrink-0 place-items-center rounded-full bg-white/20"><UserPlus class="size-7" /></span>
           <span class="min-w-0 flex-1">
-            <span class="block text-sm leading-snug font-semibold whitespace-nowrap">รับลูกค้าใหม่</span>
-            <span class="block text-xs opacity-90">ไม่ได้จอง</span>
+            <span class="block text-xl leading-snug font-semibold">รับลูกค้าใหม่</span>
+            <span class="block text-[15px] opacity-90">ไม่ได้จอง</span>
           </span>
         </button>
         <button
           type="button"
-          class="flex items-center gap-2 rounded-xl border border-border bg-card p-2.5 text-left shadow-soft transition-colors hover:border-input hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:outline-none"
+          class="flex min-h-24 items-center gap-4 rounded-2xl border border-border bg-card p-4 text-left shadow-soft transition-colors hover:border-input hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:outline-none"
           @click="show('bookings')"
         >
-          <span class="grid size-8 shrink-0 place-items-center rounded-full bg-secondary text-primary"><CalendarCheck class="size-4" /></span>
+          <span class="grid size-14 shrink-0 place-items-center rounded-full bg-secondary text-primary"><CalendarCheck class="size-7" /></span>
           <span class="min-w-0 flex-1">
-            <span class="block text-sm leading-snug font-semibold whitespace-nowrap text-heading">ลูกค้าที่จองไว้</span>
-            <span class="block text-xs text-muted-foreground">รอเช็กอิน <span class="num font-medium text-heading">{{ awaiting.length }}</span> คน</span>
+            <span class="block text-xl leading-snug font-semibold text-heading">ลูกค้าที่จองไว้</span>
+            <span class="block text-[15px] text-muted-foreground">รอเช็กอิน</span>
+          </span>
+          <!-- จำนวนรอเช็กอิน แยกไว้ขวามือ · มีคนรอ = เน้นสี -->
+          <span class="grid shrink-0 justify-items-center border-l border-border pl-4">
+            <span class="num text-4xl leading-none font-semibold" :class="awaiting.length ? 'text-primary' : 'text-muted-foreground'">{{ awaiting.length }}</span>
+            <span class="text-[13px] text-muted-foreground">คน</span>
           </span>
         </button>
       </div>
@@ -443,32 +446,6 @@ async function submitWalkIn() {
       <!-- เตียงและอุปกรณ์ตอนนี้ -->
       <ResourceGrid :resources="resources" :loading="!resources" />
 
-      <!-- ลูกค้าวันนี้ที่ยังนวดไม่เสร็จ -->
-      <section v-if="activeOrders.length" aria-labelledby="today-h" class="grid gap-3">
-        <h2 id="today-h" class="m-0 text-base font-semibold">ลูกค้าตอนนี้ <span class="num font-normal text-muted-foreground">{{ activeOrders.length }} กลุ่ม</span></h2>
-        <!-- การ์ดลูกค้า (หัว = ชื่อ · กลาง = ตารางคิว · ล่าง = เพิ่มบริการ) -->
-        <article v-for="o in activeOrders" :key="o.order_id" class="overflow-hidden rounded-xl border border-border bg-card shadow-soft">
-          <header class="flex items-baseline justify-between gap-3 px-4 pt-3.5 pb-2">
-            <p class="m-0 min-w-0 truncate text-[15px] font-semibold text-heading">
-              {{ o.customer_name ?? 'ลูกค้าทั่วไป' }}
-              <span class="font-normal text-muted-foreground">· {{ liveItems(o).length }} คน</span>
-            </p>
-          </header>
-          <ul class="m-0 grid list-none px-4 pb-2">
-            <li v-for="i in liveItems(o)" :key="i.queue_id" class="grid grid-cols-[3.25rem_minmax(0,1fr)_auto] items-center gap-2 border-t border-border/60 py-2 text-sm">
-              <span class="num font-semibold text-heading">{{ formatQueueNumber(i.queue_number) }}</span>
-              <span class="min-w-0 truncate text-foreground">
-                {{ i.service_name }} {{ formatDuration(i.duration_minutes) }}<span v-if="i.therapist" class="text-muted-foreground"> · {{ i.therapist.nickname }}</span>
-              </span>
-              <span class="rounded-full px-2 py-0.5 text-[13px] font-medium" :class="itemChip(i).cls">{{ itemChip(i).label }}</span>
-            </li>
-          </ul>
-          <footer class="flex items-center justify-between gap-2 border-t border-border bg-muted/40 px-3 py-2">
-            <Button variant="ghost" size="sm" @click="startWalkIn(o)"><Plus /> เพิ่มบริการ</Button>
-            <Button as-child variant="ghost" size="sm"><NuxtLink to="/queue">ดูคิว <ChevronRight /></NuxtLink></Button>
-          </footer>
-        </article>
-      </section>
     </div>
 
     <!-- ============================ ลูกค้าที่จองไว้ ============================ -->
@@ -519,19 +496,30 @@ async function submitWalkIn() {
 
         <!-- หมวดหมู่ → บริการ (การ์ด) → เวลา/ราคา (ปุ่ม) -->
         <section v-for="cat in catalogGroups" :key="cat.name" class="grid gap-2" :aria-label="cat.name">
-          <h3 class="m-0 flex items-center gap-2 text-[13px] font-semibold tracking-wide text-muted-foreground">
-            {{ cat.name }} <span class="h-px flex-1 bg-border" aria-hidden="true" />
+          <!-- หัวหมวดหมู่: ตัวอักษรใหญ่ + เส้นคั่น ไม่มีกล่อง (ไม่ให้ดูเป็นการ์ดบริการอีกใบ) -->
+          <h3 class="m-0 mt-4 flex items-center gap-3 text-lg font-semibold text-primary">
+            {{ cat.name }} <span class="h-0.5 flex-1 rounded-full bg-primary/25" aria-hidden="true" />
           </h3>
-          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div class="grid grid-cols-1 items-start gap-2 sm:grid-cols-2">
             <div
               v-for="s in cat.services"
               :key="s.service_id"
-              class="grid gap-3 rounded-xl border bg-card p-4 transition-colors"
+              class="grid scroll-mt-24 content-start rounded-xl border bg-card p-4 transition-colors"
               :class="s.options.some((o) => countOf(o.option_id)) ? 'border-primary ring-1 ring-primary/30' : 'border-border'"
             >
-              <p class="m-0 text-base font-semibold text-heading">{{ s.name }}</p>
+              <button
+                type="button"
+                class="-m-4 flex min-h-16 items-center gap-2 rounded-xl p-4 text-left focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:outline-none"
+                :aria-expanded="openServices.has(s.service_id)"
+                @click="toggleService(s.service_id, $event)"
+              >
+                <span class="min-w-0 flex-1 text-xl font-semibold text-heading">{{ s.name }}</span>
+                <!-- ปิดอยู่แต่เลือกไว้แล้ว: บอกจำนวนคนที่หัวการ์ด -->
+                <Badge v-if="s.options.some((o) => countOf(o.option_id))" class="num">{{ s.options.reduce((n, o) => n + countOf(o.option_id), 0) }} คน</Badge>
+                <ChevronDown class="size-5 shrink-0 text-muted-foreground transition-transform" :class="openServices.has(s.service_id) ? 'rotate-180' : ''" />
+              </button>
               <!-- แถวละ 1 ตัวเลือกเวลา: ซ้าย = เวลา/ราคา · ขวา = "+ เพิ่ม" หรือตัวนับ − n คน + -->
-              <ul class="m-0 grid list-none gap-1.5 p-0">
+              <ul v-if="openServices.has(s.service_id)" class="m-0 mt-4 grid list-none gap-1.5 p-0">
                 <li
                   v-for="o in s.options"
                   :key="o.option_id"
@@ -563,6 +551,8 @@ async function submitWalkIn() {
             </div>
           </div>
         </section>
+        <!-- ที่ว่างท้ายหน้า ให้การ์ดท้าย ๆ เลื่อนขึ้นไปบนสุดได้ -->
+        <div v-if="openServices.size" class="h-[55dvh]" aria-hidden="true" />
       </template>
 
       <!-- ขั้นที่ 4: เลือกหมอ (ต่อคน) -->
@@ -662,7 +652,7 @@ async function submitWalkIn() {
       </template>
 
       <!-- แถบล่าง: ยอดรวม + ปุ่มไปต่อ (ปุ่มหลักปุ่มเดียว) -->
-      <div v-if="step > 1" class="fixed inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-30 border-t border-border bg-background/95 px-4 py-3 backdrop-blur-sm md:bottom-0 md:pl-[calc(76px+1.5rem)] xl:pl-[calc(var(--sidebar-width)+0.5rem)]">
+      <div v-if="step > 2 || picked.length || checkinMode" class="fixed inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-30 border-t border-border bg-background/95 px-4 py-3 backdrop-blur-sm md:bottom-0 md:pl-[calc(76px+1.5rem)] xl:pl-[calc(var(--sidebar-width)+0.5rem)]">
         <div class="mx-auto flex max-w-4xl items-center justify-between gap-3">
           <span class="text-[15px] text-muted-foreground">
             <template v-if="checkinMode"><span class="num text-heading">{{ checkinBooking?.items.length }}</span> คน · {{ customerLabel }}</template>

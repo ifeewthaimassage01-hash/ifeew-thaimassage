@@ -9,8 +9,7 @@ import type { StaffDashboard } from '@ifeew/shared'
 const supabase = useSupabaseClient()
 const { activeBranch, isOwner } = useAccess()
 
-// แดชบอร์ดเป็นของเจ้าของร้าน — พนักงานเข้าระบบแล้วไปหน้าร้าน (POS) เลย
-if (!isOwner.value) await navigateTo('/pos', { replace: true })
+// เจ้าของร้านเห็นแดชบอร์ด · พนักงานเห็นหน้าหลัก (StaffHomeView) จากข้อมูลชุดเดียวกัน
 
 const dash = ref<StaffDashboard | null>(null)
 const error = ref<string | null>(null)
@@ -70,7 +69,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <StaffHomeView v-if="!isOwner" :dash="dash" :error="error" :branch-name="activeBranch?.name" />
   <StaffDashboardView
+    v-else
     :dash="dash"
     :error="error"
     :is-owner="isOwner"

@@ -675,6 +675,8 @@ export interface ExpenseRow {
   /** null = ค่าน้ำมันหมอวิ่ง (ระบบบันทึกเอง ไม่มีรูป) */
   photo_path: string | null
   category?: 'GENERAL' | 'FREELANCE_FUEL'
+  /** เจ้าของร้านเป็นผู้จ่าย — พนักงานมองไม่เห็น (migration 106) */
+  by_owner?: boolean
   occurred_on: string
   payment_source: 'CASH_DRAWER' | 'OTHER'
   is_large: boolean

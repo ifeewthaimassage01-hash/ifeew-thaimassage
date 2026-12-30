@@ -22,16 +22,20 @@ const message = ref<{ type: 'success' | 'error'; text: string } | null>(null)
 const fail = (e: unknown) => (message.value = { type: 'error', text: errorText(e) })
 
 const rangeLabel = computed(() => describeRange(from.value, to.value))
-const recordedCount = computed(() => rows.value.filter((r) => r.status === 'RECORDED').length)
+// เจ้าของร้านแยกดูได้ (พนักงานได้รับเฉพาะรายการของพนักงานจากฐานข้อมูลอยู่แล้ว — migration 106)
+const who = ref<'ALL' | 'STAFF' | 'OWNER'>('ALL')
+watch(scope, () => (who.value = 'ALL'))
+const shown = computed(() => (who.value === 'ALL' ? rows.value : rows.value.filter((r) => !!r.by_owner === (who.value === 'OWNER'))))
+const recordedCount = computed(() => shown.value.filter((r) => r.status === 'RECORDED').length)
 
 const branchId = computed(() => (scope.value === 'HQ' ? null : activeBranch.value?.branch_id ?? null))
-const total = computed(() => rows.value.filter((r) => r.status === 'RECORDED').reduce((s, r) => s + Number(r.amount), 0))
+const total = computed(() => shown.value.filter((r) => r.status === 'RECORDED').reduce((s, r) => s + Number(r.amount), 0))
 
 // จัดกลุ่มตามวันที่จ่าย (ล่าสุดก่อน) พร้อมยอดรวมของวัน (ไม่นับที่ยกเลิก)
 const byDay = computed(() => {
   const today = bangkokToday()
   const groups = new Map<string, ExpenseRow[]>()
-  for (const r of rows.value) {
+  for (const r of shown.value) {
     if (!groups.has(r.occurred_on)) groups.set(r.occurred_on, [])
     groups.get(r.occurred_on)!.push(r)
   }
@@ -78,6 +82,9 @@ const form = reactive({ amount: '' as number | string, note: '', occurredOn: ban
 const photo = ref<File | null>(null)
 const photoPreview = ref<string | null>(null)
 const editing = ref<ExpenseRow | null>(null) // null = บันทึกใหม่
+// เจ้าของร้านบันทึกใหม่ที่สาขา: เลือกว่าเป็นของใคร (ของเจ้าของร้าน = พนักงานไม่เห็น)
+const payer = ref<'STAFF' | 'OWNER'>('STAFF')
+const choosePayer = computed(() => isOwner.value && !editing.value && scope.value === 'BRANCH')
 
 function openNew() {
   openForm(null)
@@ -85,6 +92,7 @@ function openNew() {
 
 function openForm(r: ExpenseRow | null) {
   editing.value = r
+  payer.value = who.value === 'OWNER' ? 'OWNER' : 'STAFF'
   Object.assign(form, r
     ? { amount: Number(r.amount), note: r.note, occurredOn: r.occurred_on }
     : { amount: '', note: '', occurredOn: bangkokToday() })
@@ -132,15 +140,17 @@ async function save() {
       await load()
       return
     }
-    await must(supabase.rpc('pos_record_expense', {
+    const expense = {
       p_company_id: company.value.company_id,
       p_branch_id: branchId.value,
       p_amount: Number(form.amount),
       p_note: form.note.trim(),
       p_photo_path: path!,
-      p_from_drawer: false,
       p_occurred_on: form.occurredOn,
-    }))
+    }
+    await must(choosePayer.value && payer.value === 'STAFF'
+      ? supabase.rpc('owner_record_staff_expense', { ...expense, p_branch_id: branchId.value! })
+      : supabase.rpc('pos_record_expense', { ...expense, p_from_drawer: false }))
     dialog.value = false
     message.value = { type: 'success', text: Number(form.amount) > threshold.value ? 'บันทึกแล้ว (รายจ่ายสูง แจ้งเจ้าของร้าน)' : 'บันทึกรายจ่ายแล้ว' }
     await load()
@@ -220,6 +230,15 @@ async function rejectVoid(r: ExpenseRow) {
           fill
         />
       </FilterRow>
+      <FilterRow v-if="scope === 'BRANCH'" label="ผู้จ่าย">
+        <SegmentedControl
+          v-model="who"
+          :items="[{ value: 'ALL', label: 'ทั้งหมด' }, { value: 'STAFF', label: 'พนักงาน' }, { value: 'OWNER', label: 'เจ้าของร้าน' }]"
+          label="ผู้จ่าย"
+          size="sm"
+          fill
+        />
+      </FilterRow>
       <FilterRow label="ช่วงวันที่">
         <DateRangeFilter v-model:from="from" v-model:to="to" />
       </FilterRow>
@@ -235,12 +254,12 @@ async function rejectVoid(r: ExpenseRow) {
 
     <MessageAlert :message="message" class="mb-4" @close="message = null" />
     <LoadingBar v-if="loading" class="mb-3" />
-    <p v-if="!loading && !rows.length" class="m-0 rounded-xl border border-dashed border-input px-4 py-10 text-center text-[15px] text-muted-foreground">
+    <p v-if="!loading && !shown.length" class="m-0 rounded-xl border border-dashed border-input px-4 py-10 text-center text-[15px] text-muted-foreground">
       ยังไม่มีรายจ่าย — กด “บันทึกรายจ่าย” เมื่อจ่ายเงินออกจากร้าน
     </p>
 
     <!-- จัดตามวัน: หัววัน + ยอดรวมของวัน · แถวรายการ = ไอคอนประเภท | ชื่อ (+ผู้บันทึก/สถานะ) | ยอด | ปุ่ม -->
-    <div v-if="rows.length" class="grid gap-4">
+    <div v-if="shown.length" class="grid gap-4">
       <section v-for="d in byDay" :key="d.date" class="overflow-hidden rounded-xl border border-border bg-card" :aria-label="d.label">
         <header class="flex items-baseline justify-between gap-3 border-b border-border bg-muted/40 px-4 py-2">
           <h2 class="m-0 text-sm font-semibold text-heading">{{ d.label }}</h2>
@@ -318,6 +337,15 @@ async function rejectVoid(r: ExpenseRow) {
           <DialogDescription>{{ scope === 'HQ' ? 'สำนักงานใหญ่' : activeBranch?.name }}</DialogDescription>
         </DialogHeader>
         <form class="grid gap-4" @submit.prevent="save">
+          <div v-if="choosePayer" class="grid gap-1.5">
+            <SegmentedControl
+              v-model="payer"
+              :items="[{ value: 'STAFF', label: 'พนักงาน' }, { value: 'OWNER', label: 'เจ้าของร้าน' }]"
+              label="รายจ่ายของใคร"
+              fill
+            />
+            <p class="m-0 text-sm text-muted-foreground">{{ payer === 'OWNER' ? 'พนักงานจะไม่เห็นรายการนี้' : 'พนักงานสาขาเห็นรายการนี้' }}</p>
+          </div>
           <TextField v-model="form.amount" type="number" label="จ่ายไปกี่บาท" suffix="บาท" class="num" />
           <TextareaField v-model="form.note" label="จ่ายค่าอะไร" rows="2" placeholder="เช่น ซื้อน้ำมันนวด 2 ขวด" />
           <div class="grid gap-2">

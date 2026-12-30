@@ -7,6 +7,7 @@ import {
   ChartColumn,
   FileChartColumn,
   FileText,
+  House,
   LayoutDashboard,
   ListOrdered,
   MessageCircle,
@@ -48,6 +49,7 @@ export function useStaffNav() {
     {
       label: 'งานประจำวัน',
       items: [
+        { to: '/', label: 'หน้าหลัก', icon: House, exact: true },
         { to: '/pos', label: 'หน้าร้าน (POS)', icon: Store },
         { to: '/queue', label: 'คิว', icon: ListOrdered },
         { to: '/bookings', label: 'การจอง', icon: CalendarCheck },
@@ -111,7 +113,7 @@ export function useStaffNav() {
       }
     }
     if (route.path.startsWith('/checkout')) return [{ label: 'งานประจำวัน' }, { label: 'คิว', to: '/queue' }, { label: 'ชำระเงิน' }]
-    return [{ label: 'แดชบอร์ด' }]
+    return [{ label: isOwner.value ? 'แดชบอร์ด' : 'หน้าหลัก' }]
   })
 
   return { groups, isActive, crumbs }
