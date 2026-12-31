@@ -79,6 +79,10 @@ useLiveInterval(loadResources, 30_000)
 // ---------------------------------------------------------------------------
 const bookings = ref<StaffBookingRow[]>([])
 const awaiting = computed(() => bookings.value.filter((b) => b.status === 'CONFIRMED'))
+// โหลดพลาด ≠ ไม่มีข้อมูล: ต้องบอกให้รู้และให้ลองใหม่
+const bookingsFailed = ref(false)
+const catalogState = ref<'loading' | 'ready' | 'failed'>('ready')
+const startsFailed = ref(false)
 
 async function loadBookings() {
   if (!activeBranch.value || !board.value) return
@@ -86,8 +90,10 @@ async function loadBookings() {
     bookings.value = (await must(supabase.rpc('staff_bookings', {
       p_branch_id: activeBranch.value.branch_id, p_date: board.value.business_date,
     }))) as unknown as StaffBookingRow[]
+    bookingsFailed.value = false
   } catch {
     bookings.value = []
+    bookingsFailed.value = true
   }
 }
 watch(() => [board.value?.business_date, board.value?.orders.length], loadBookings)
@@ -320,12 +326,18 @@ async function startWalkIn(order: PosOrder | null = null) {
   startAt.value = null
   idemKey = newIdempotencyKey()
   show('walkin')
-  const { data } = await supabase
+  await loadCatalog()
+}
+
+async function loadCatalog() {
+  catalogState.value = 'loading'
+  const { data, error: err } = await supabase
     .from('v_public_branch_services')
     .select('*')
     .eq('branch_id', activeBranch.value!.branch_id)
     .order('category_sort_order').order('sort_order').order('duration_minutes')
   catalog.value = (data ?? []) as CatalogRow[]
+  catalogState.value = err ? 'failed' : 'ready'
 }
 
 function removeOne(id: string) {
@@ -351,10 +363,12 @@ async function goToTime() {
   startAt.value = null
   idemKey = newIdempotencyKey()
   startsLoading.value = true
+  startsFailed.value = false
   const { data, error: err } = await supabase.rpc('pos_available_starts', {
     p_branch_id: activeBranch.value.branch_id, p_option_ids: picked.value,
   })
   startsLoading.value = false
+  startsFailed.value = !!err
   starts.value = err ? [] : ((data ?? []) as unknown as PosStartSlot[])
   // เริ่มที่ช่วงว่างช่วงแรก (ข้ามช่วงที่เต็ม)
   startAt.value = (starts.value.find((s) => !s.full) ?? starts.value[0])?.starts_at ?? null
@@ -437,10 +451,14 @@ async function submitWalkIn() {
           </span>
           <!-- จำนวนรอเช็กอิน แยกไว้ขวามือ · มีคนรอ = เน้นสี -->
           <span class="grid shrink-0 justify-items-center border-l border-border pl-4">
-            <span class="num text-4xl leading-none font-semibold" :class="awaiting.length ? 'text-primary' : 'text-muted-foreground'">{{ awaiting.length }}</span>
+            <span class="num text-4xl leading-none font-semibold" :class="awaiting.length ? 'text-primary' : 'text-muted-foreground'">{{ bookingsFailed ? '?' : awaiting.length }}</span>
             <span class="text-[13px] text-muted-foreground">คน</span>
           </span>
         </button>
+        <div v-if="bookingsFailed" class="flex items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-[15px]" role="alert">
+          <span class="text-heading">โหลดรายชื่อคนจองไม่สำเร็จ</span>
+          <Button variant="outline" size="sm" class="bg-card" @click="loadBookings">ลองใหม่</Button>
+        </div>
       </div>
 
       <!-- เตียงและอุปกรณ์ตอนนี้ -->
@@ -454,7 +472,11 @@ async function submitWalkIn() {
         <Button variant="ghost" size="icon" aria-label="กลับ" @click="show('home')"><ArrowLeft class="size-5" /></Button>
         <h2 class="m-0 text-lg font-semibold">ลูกค้าที่จองไว้วันนี้</h2>
       </div>
-      <p v-if="!awaiting.length" class="m-0 rounded-xl border border-dashed border-input px-4 py-8 text-center text-[15px] text-muted-foreground">
+      <div v-if="bookingsFailed" class="grid justify-items-center gap-3 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-6 text-[15px]" role="alert">
+        <p class="m-0 text-heading">โหลดรายชื่อคนจองไม่สำเร็จ</p>
+        <Button variant="outline" class="bg-card" @click="loadBookings">ลองใหม่</Button>
+      </div>
+      <p v-else-if="!awaiting.length" class="m-0 rounded-xl border border-dashed border-input px-4 py-8 text-center text-[15px] text-muted-foreground">
         ไม่มีลูกค้าที่รอเช็กอิน
       </p>
       <ul v-else class="m-0 grid list-none gap-2 p-0">
@@ -491,8 +513,13 @@ async function submitWalkIn() {
 
       <!-- ขั้นที่ 2: เลือกบริการ -->
       <template v-if="step === 2">
-        <p class="m-0 text-[15px] text-muted-foreground">กดเวลาที่ลูกค้าต้องการ · มากันหลายคน กดซ้ำได้ (1 ครั้ง = 1 คน)</p>
-        <p v-if="!catalog.length" class="m-0 rounded-xl border border-dashed border-input px-4 py-8 text-center text-[15px] text-muted-foreground">ยังไม่มีบริการที่เปิดขายในสาขานี้</p>
+        <p class="m-0 text-[15px] text-muted-foreground">กดชื่อบริการเพื่อดูเวลาและราคา แล้วกด “เพิ่ม” · มากันหลายคน กดซ้ำได้ (1 ครั้ง = 1 คน)</p>
+        <LoadingBar v-if="catalogState === 'loading'" />
+        <div v-else-if="catalogState === 'failed'" class="grid justify-items-center gap-3 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-6 text-[15px]" role="alert">
+          <p class="m-0 text-heading">โหลดรายการบริการไม่สำเร็จ</p>
+          <Button variant="outline" class="bg-card" @click="loadCatalog">ลองใหม่</Button>
+        </div>
+        <p v-else-if="!catalog.length" class="m-0 rounded-xl border border-dashed border-input px-4 py-8 text-center text-[15px] text-muted-foreground">ยังไม่มีบริการที่เปิดขายในสาขานี้</p>
 
         <!-- หมวดหมู่ → บริการ (การ์ด) → เวลา/ราคา (ปุ่ม) -->
         <section v-for="cat in catalogGroups" :key="cat.name" class="grid gap-2" :aria-label="cat.name">
@@ -513,7 +540,10 @@ async function submitWalkIn() {
                 :aria-expanded="openServices.has(s.service_id)"
                 @click="toggleService(s.service_id, $event)"
               >
-                <span class="min-w-0 flex-1 text-xl font-semibold text-heading">{{ s.name }}</span>
+                <span class="min-w-0 flex-1">
+                  <span class="block text-xl font-semibold text-heading">{{ s.name }}</span>
+                  <span class="num block text-sm text-muted-foreground">เริ่ม {{ formatBaht(Math.min(...s.options.map((o) => Number(o.price)))) }}</span>
+                </span>
                 <!-- ปิดอยู่แต่เลือกไว้แล้ว: บอกจำนวนคนที่หัวการ์ด -->
                 <Badge v-if="s.options.some((o) => countOf(o.option_id))" class="num">{{ s.options.reduce((n, o) => n + countOf(o.option_id), 0) }} คน</Badge>
                 <ChevronDown class="size-5 shrink-0 text-muted-foreground transition-transform" :class="openServices.has(s.service_id) ? 'rotate-180' : ''" />
@@ -635,7 +665,7 @@ async function submitWalkIn() {
           </p>
         </div>
         <div class="grid gap-2">
-          <p class="m-0 text-[15px] font-medium text-heading">เริ่มกี่โมง <span class="font-normal text-muted-foreground">(ตั้งเป็นเวลาปัจจุบันไว้ให้แล้ว)</span></p>
+          <p class="m-0 text-[15px] font-medium text-heading">เริ่มกี่โมง <span v-if="starts.length" class="font-normal text-muted-foreground">(ตั้งเป็นเวลาปัจจุบันไว้ให้แล้ว)</span></p>
           <LoadingBar v-if="startsLoading" />
           <div v-if="starts.length" class="grid max-w-sm grid-cols-2 gap-3">
             <SelectField v-model="startHour" :items="hourItems" item-title="title" item-value="value" label="ชั่วโมง" content-class="max-h-60" />
@@ -644,6 +674,10 @@ async function submitWalkIn() {
           <div v-if="slotFull" class="grid max-w-sm gap-1 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-[15px]" role="alert">
             <p class="m-0 font-medium text-heading">เวลา <span class="num">{{ currentSlot?.time }}</span> เต็ม เลือกเวลาอื่น</p>
             <p v-for="r in currentSlot?.resources" :key="r.name" class="m-0 text-muted-foreground"><span class="num">{{ shortfallText(r) }}</span></p>
+          </div>
+          <div v-else-if="startsFailed" class="grid max-w-sm justify-items-center gap-3 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-5 text-[15px]" role="alert">
+            <p class="m-0 text-heading">โหลดเวลาว่างไม่สำเร็จ</p>
+            <Button variant="outline" class="bg-card" @click="goToTime">ลองใหม่</Button>
           </div>
           <p v-else-if="!startsLoading && !starts.length" class="m-0 rounded-xl border border-dashed border-input px-4 py-6 text-center text-[15px] text-muted-foreground">
             วันนี้ไม่มีเวลาว่างสำหรับบริการนี้แล้ว

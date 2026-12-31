@@ -95,10 +95,11 @@ function mobileParts(r: TherapistSummaryRow) {
     <!-- หัว: คำตอบก่อน (ยอดรวมของวันตัวใหญ่) แล้วจึงตัวกรอง -->
     <div class="flex flex-wrap items-end justify-between gap-4 border-b border-border p-4 sm:px-5">
       <div class="grid gap-1">
-        <h2 id="pay-h" class="m-0 text-[15px] font-semibold text-muted-foreground">ค่าแรงหมอ{{ dayLabel }}</h2>
+        <h2 id="pay-h" class="m-0 text-[15px] font-semibold text-muted-foreground">หมอได้รับ{{ dayLabel }}</h2>
         <p v-if="rows" class="num m-0 text-3xl leading-none font-semibold text-heading" aria-live="polite">{{ formatBaht(totals.pay) }}</p>
         <Skeleton v-else class="h-8 w-28" />
         <p v-if="shown.length" class="m-0 text-sm text-muted-foreground">
+          รวมทิปและค่าน้ำมัน ·
           <span class="num">{{ shown.length }}</span> คน ทำ <span class="num">{{ totals.services }}</span> งาน
         </p>
       </div>
@@ -119,12 +120,12 @@ function mobileParts(r: TherapistSummaryRow) {
       >
         <span class="flex items-center gap-1.5">
           <span
-            class="grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold"
+            class="grid size-5 shrink-0 place-items-center rounded-full text-xs font-semibold"
             :class="r.kind === 'WALK_IN' ? 'border border-dashed border-brand-accent text-brand-accent' : 'bg-card text-heading'"
             aria-hidden="true"
           >{{ r.nickname.slice(0, 1) }}</span>
           <span class="min-w-0 truncate text-[13px] font-semibold text-heading">{{ r.nickname }}</span>
-          <span v-if="r.kind === 'WALK_IN'" class="ml-auto shrink-0 text-[11px] text-brand-accent">วิ่ง</span>
+          <span v-if="r.kind === 'WALK_IN'" class="ml-auto shrink-0 text-xs text-brand-accent">วิ่ง</span>
         </span>
         <span class="num text-lg leading-tight font-semibold text-heading">{{ formatBaht(pay(r)) }}</span>
         <dl class="m-0 grid text-xs leading-5">
@@ -132,7 +133,7 @@ function mobileParts(r: TherapistSummaryRow) {
             <dt class="text-muted-foreground">{{ m.label }}</dt><dd class="num m-0 text-foreground">{{ m.value }}</dd>
           </div>
         </dl>
-        <p v-if="tipMethodText(r)" class="m-0 text-[11px] text-muted-foreground">ทิป: {{ tipMethodText(r) }}</p>
+        <p v-if="tipMethodText(r)" class="m-0 text-xs text-muted-foreground">ทิป: {{ tipMethodText(r) }}</p>
         <button
           type="button"
           class="absolute inset-0 cursor-pointer rounded-lg border-0 bg-transparent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"

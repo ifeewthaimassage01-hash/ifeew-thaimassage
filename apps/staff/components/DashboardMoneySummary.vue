@@ -134,39 +134,36 @@ const tiles = computed(() => {
   if (!d) return []
   const net = n(d.net)
   const plain = 'border-border bg-muted/40'
+  const r = received.value
   return [
     {
-      key: 'revenue', label: 'ยอดรวมรายได้', icon: TrendingUp, value: money(n(d.revenue)), box: plain, ink: 'text-heading',
+      key: 'revenue', label: 'รายได้รวม', icon: TrendingUp, value: money(n(d.revenue)), box: plain, ink: 'text-heading',
       note: `ลูกค้า ${customers.value.total} คน`,
-      // เงินที่หมอได้ แยกกลุ่ม (ไม่ใช่รายได้ร้านจากหมอกลุ่มนั้น)
+      // เงินที่รับเข้ามาแยกตามวิธี (รวมกันได้เท่ารายได้)
       lines: [
-        { key: 'regular', label: 'หมอประจำ', value: money(therapists.value.reduce((sum, r) => sum + r.total, 0)) },
-        { key: 'walkin', label: 'หมอวิ่ง', value: money(walkIns.value.reduce((sum, r) => sum + r.total, 0)) },
+        { key: 'cash', label: 'เงินสด', value: money(r.cash) },
+        { key: 'transfer', label: 'เงินโอน', value: money(r.transfer) },
+        ...(r.deposit ? [{ key: 'deposit', label: 'มัดจำที่หัก', value: money(r.deposit) }] : []),
+        ...(r.refunds ? [{ key: 'refunds', label: 'คืนเงิน', value: money(-r.refunds) }] : []),
+        ...(r.forfeited ? [{ key: 'forfeited', label: 'มัดจำที่ริบ', value: money(r.forfeited) }] : []),
       ] as Line[],
     },
     {
-      key: 'pay', label: 'ค่าแรงหมอ', icon: HandCoins, value: money(n(d.commission) + tipsTotal.value), box: plain, ink: 'text-heading',
-      note: tipsTotal.value ? `รวมทิป ${formatBaht(tipsTotal.value)}` : therapists.value.length ? '' : 'ยังไม่มีค่าแรง',
-      lines: therapists.value.map((r): Line => ({
-        key: r.key, label: r.tips ? `${r.name} (ทิป ${formatBaht(r.tips)})` : r.name, value: money(r.total),
-      })),
+      // ตัวเลขใหญ่ = ตัวที่ใช้หักในกำไรเบื้องต้น (ไม่รวมทิป)
+      key: 'pay', label: 'ค่ามือหมอประจำ', icon: HandCoins, value: money(n(d.commission)), box: plain, ink: 'text-heading',
+      note: tipsTotal.value ? `ไม่รวมทิป ${formatBaht(tipsTotal.value)}` : therapists.value.length ? '' : 'ยังไม่มีค่ามือ',
+      lines: therapists.value.map((t): Line => ({ key: t.key, label: t.name, value: money(t.pay) })),
     },
     {
       key: 'expenses', label: 'ค่าใช้จ่าย', icon: ReceiptText, value: money(expenseTotal.value), box: plain, ink: 'text-heading',
       note: '', lines: expenseLines.value.map((l): Line => ({ key: l.label, label: l.label, value: formatBaht(l.value) })),
     },
     {
-      key: 'net', label: 'ยอดเงินสุทธิ', icon: Wallet, value: money(net),
+      key: 'net', label: 'กำไรเบื้องต้น', icon: Wallet, value: money(net),
       box: net < 0 ? 'border-danger/30 bg-danger-soft/60' : 'border-success/30 bg-success-soft/60',
       ink: net < 0 ? 'text-danger-ink' : 'text-success-ink',
-      note: net < 0 ? 'รายจ่ายมากกว่ารายได้' : '',
-      // เงินที่รับเข้ามาวันนั้น (ก่อนหักค่าแรง/ค่าใช้จ่าย — ระบบไม่ได้เก็บว่าจ่ายออกด้วยวิธีไหนครบทุกรายการ)
-      lines: [
-        { key: 'cash', label: 'รับเงินสด', value: money(received.value.cash) },
-        { key: 'transfer', label: 'รับเงินโอน', value: money(received.value.transfer) },
-        ...(received.value.deposit ? [{ key: 'deposit', label: 'มัดจำที่หัก', value: money(received.value.deposit) }] : []),
-        ...(received.value.refunds ? [{ key: 'refunds', label: 'คืนเงิน', value: money(-received.value.refunds) }] : []),
-      ] as Line[],
+      note: net < 0 ? 'รายจ่ายมากกว่ารายได้' : 'รายได้ − ค่ามือ − ค่าใช้จ่าย',
+      lines: [] as Line[],
     },
   ]
 })
@@ -182,7 +179,7 @@ const details = computed(() => {
   const commission = n(d.commission)
   return [
     {
-      title: 'ยอดรวมรายได้', total: money(n(d.revenue)),
+      title: 'รายได้รวม', total: money(n(d.revenue)),
       formula: 'เงินสด + เงินโอน + มัดจำที่หัก − คืนเงิน + มัดจำที่ริบ',
       rows: [
         { label: 'รับเงินสด', value: money(r.cash) },
@@ -216,10 +213,10 @@ const details = computed(() => {
       ],
     },
     {
-      title: 'ยอดเงินสุทธิ', total: money(n(d.net)),
+      title: 'กำไรเบื้องต้น', total: money(n(d.net)),
       formula: 'รายได้ − ค่ามือหมอประจำ − ค่าใช้จ่าย',
       rows: [
-        { label: 'ยอดรวมรายได้', value: money(n(d.revenue)) },
+        { label: 'รายได้รวม', value: money(n(d.revenue)) },
         { label: 'หัก ค่ามือหมอประจำ', value: money(-commission) },
         { label: 'หัก ค่าใช้จ่าย', value: money(-expenseTotal.value) },
       ] as Row[],
@@ -257,7 +254,7 @@ const periodLabel = computed(() => (chosen.value ? ` ${bangkokDateLong(bangkokIs
           <span class="min-w-0 truncate text-[13px] font-medium text-heading">{{ t.label }}</span>
         </span>
         <span class="num text-lg leading-tight font-semibold" :class="t.ink">{{ t.value }}</span>
-        <span v-if="t.note" class="text-[11px] text-muted-foreground">{{ t.note }}</span>
+        <span v-if="t.note" class="text-xs text-muted-foreground">{{ t.note }}</span>
         <dl v-if="t.lines.length" class="m-0 grid text-xs leading-5">
           <div v-for="l in t.lines" :key="l.key" class="flex justify-between gap-2">
             <dt class="min-w-0 text-muted-foreground">{{ l.label }}</dt><dd class="num m-0 shrink-0 text-foreground">{{ l.value }}</dd>

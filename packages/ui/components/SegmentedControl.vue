@@ -39,7 +39,7 @@ function move(i: number, dir: number) {
       :tabindex="model === o.value || (i === 0 && !opts.some((x) => x.value === model)) ? 0 : -1"
       :disabled="o.disabled"
       class="rounded-md text-[15px] whitespace-nowrap transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50"
-      :class="[size === 'sm' ? 'h-8 pointer-coarse:h-9' : 'h-10 pointer-coarse:h-11', fill ? 'flex-auto px-2 sm:flex-none sm:px-3' : 'px-3', model === o.value ? 'bg-secondary font-medium text-heading' : 'text-muted-foreground hover:text-heading']"
+      :class="[size === 'sm' ? 'h-8 pointer-coarse:h-11' : 'h-10 pointer-coarse:h-11', fill ? 'flex-auto px-2 sm:flex-none sm:px-3' : 'px-3', model === o.value ? 'bg-secondary font-medium text-heading' : 'text-muted-foreground hover:text-heading']"
       @click="model = o.value"
       @keydown.right.prevent="move(i, 1)"
       @keydown.left.prevent="move(i, -1)"

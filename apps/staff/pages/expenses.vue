@@ -251,6 +251,7 @@ async function rejectVoid(r: ExpenseRow) {
       </p>
       <p class="m-0 shrink-0 text-[15px] text-muted-foreground">รวม <span class="num text-xl font-semibold text-heading">{{ formatBaht(total) }}</span></p>
     </div>
+    <p v-if="isOwner && scope === 'BRANCH'" class="-mt-2 mb-3 px-1 text-[13px] text-muted-foreground">รายการในหน้านี้ไม่รวมค่าแรงหมอวิ่ง จึงอาจน้อยกว่า “ค่าใช้จ่าย” บนแดชบอร์ด</p>
 
     <MessageAlert :message="message" class="mb-4" @close="message = null" />
     <LoadingBar v-if="loading" class="mb-3" />
@@ -270,7 +271,7 @@ async function rejectVoid(r: ExpenseRow) {
             v-for="r in d.rows"
             :key="r.expense_id"
             class="grid grid-cols-[2.75rem_minmax(0,1fr)_auto_auto] items-center gap-3 border-b border-border/70 px-4 py-2.5 last:border-0"
-            :class="{ 'opacity-55': r.status === 'VOID' }"
+            :class="{ 'bg-muted/40': r.status === 'VOID' }"
           >
             <button
               v-if="r.photo_path && thumbs[r.photo_path]"
@@ -285,14 +286,14 @@ async function rejectVoid(r: ExpenseRow) {
               <Fuel v-if="r.category === 'FREELANCE_FUEL'" class="size-4" /><ReceiptText v-else class="size-4" />
             </span>
             <div class="min-w-0">
-              <p class="m-0 truncate text-[15px] font-medium text-heading" :class="{ 'line-through': r.status === 'VOID' }">{{ r.note }}</p>
-              <p class="m-0 truncate text-[13px] text-muted-foreground">
+              <p class="m-0 line-clamp-2 text-[15px] font-medium wrap-break-word" :class="r.status === 'VOID' ? 'text-muted-foreground line-through' : 'text-heading'">{{ r.note }}</p>
+              <p class="m-0 line-clamp-2 text-[13px] text-muted-foreground">
                 {{ r.recorded_by_name ?? '—' }}
                 <span v-if="r.status === 'VOID'" class="text-danger-ink"> · ยกเลิกแล้ว{{ r.void_reason ? `: ${r.void_reason}` : '' }}</span>
                 <span v-else-if="r.void_requested_at" class="text-pending-ink"> · รออนุมัติยกเลิก: {{ r.void_request_reason }}</span>
               </p>
             </div>
-            <span class="num text-right text-[15px] font-semibold text-heading" :class="{ 'line-through': r.status === 'VOID' }">{{ formatBaht(Number(r.amount)) }}</span>
+            <span class="num text-right text-[15px] font-semibold" :class="r.status === 'VOID' ? 'text-muted-foreground line-through' : 'text-heading'">{{ formatBaht(Number(r.amount)) }}</span>
             <div class="flex items-center justify-end">
               <template v-if="r.status === 'RECORDED' && isOwner && r.void_requested_at">
                 <Button size="sm" variant="outline" class="text-danger-ink" @click="voidExpense(r)">อนุมัติ</Button>

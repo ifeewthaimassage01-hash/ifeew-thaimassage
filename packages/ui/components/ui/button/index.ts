@@ -24,11 +24,11 @@ export const buttonVariants = cva(
       size: {
         "default": "h-10 px-5 pointer-coarse:h-11 has-[>svg]:px-4",
         "xs": "h-7 pointer-coarse:h-8 gap-1 rounded-md px-2 text-sm has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
-        "sm": "h-9 pointer-coarse:h-10 gap-1.5 px-3 text-sm has-[>svg]:px-2.5",
+        "sm": "h-9 pointer-coarse:h-11 gap-1.5 px-3 text-sm has-[>svg]:px-2.5",
         "lg": "h-12 px-6 text-base has-[>svg]:px-5",
         "icon": "size-10 pointer-coarse:size-11",
         "icon-xs": "size-7 pointer-coarse:size-8 rounded-md [&_svg:not([class*='size-'])]:size-3",
-        "icon-sm": "size-9 pointer-coarse:size-10",
+        "icon-sm": "size-9 pointer-coarse:size-11",
         "icon-lg": "size-12",
       },
     },

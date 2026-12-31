@@ -47,8 +47,8 @@ const error = ref<string | null>(null)
 const branchItems = computed(() => [{ value: null, title: 'ทุกสาขา' }, ...branches.value.map((b) => ({ value: b.branch_id, title: b.name }))])
 const cols: Array<[keyof FinanceReportRow, string]> = [
   ['cash_sales', 'เงินสด'], ['transfer_sales', 'โอน'], ['qr_sales', 'QR'], ['deposit_applied', 'มัดจำที่หัก'],
-  ['forfeited_deposits', 'มัดจำที่ริบ'], ['refunds', 'คืนเงิน'], ['net_revenue', 'รายรับสุทธิ'],
-  ['expenses', 'รายจ่าย'], ['commission_cost', 'ค่าแรง'], ['gross_profit', 'กำไรเบื้องต้น'],
+  ['forfeited_deposits', 'มัดจำที่ริบ'], ['refunds', 'คืนเงิน'], ['net_revenue', 'รายได้รวม'],
+  ['expenses', 'ค่าใช้จ่าย'], ['commission_cost', 'ค่ามือหมอ'], ['gross_profit', 'กำไรเบื้องต้น'],
 ]
 const totals = computed(() => {
   const t: Record<string, number> = {}
@@ -190,7 +190,7 @@ function exportCsv() {
       <template v-if="byStrip">
         <!-- ยอดของวัน/สัปดาห์ที่เลือก -->
         <SectionCard class="max-w-xl">
-          <p class="m-0 text-[15px] text-muted-foreground">ยอดรายได้สุทธิ</p>
+          <p class="m-0 text-[15px] text-muted-foreground">รายได้รวม</p>
           <p class="num m-0 text-3xl font-semibold text-heading">{{ formatBaht(totals.net_revenue ?? 0) }}</p>
           <p class="mt-2 mb-0 text-sm text-muted-foreground">กำไรเบื้องต้น <span class="num text-lg font-semibold" :class="(totals.gross_profit ?? 0) < 0 ? 'text-danger-ink' : 'text-heading'">{{ formatBaht(totals.gross_profit ?? 0) }}</span></p>
           <FinanceTherapists

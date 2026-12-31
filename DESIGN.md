@@ -2,7 +2,7 @@
 name: Ifeew's Thaimassage
 description: Warm cream, calm and clean design system shared by the customer booking site and the staff/owner app.
 colors:
-  primary: "#93704f"
+  primary: "#8e6b4b"
   primary-hover: "#886342"
   brand-accent: "#a9825e"
   cream-canvas: "#f8f3ed"
@@ -14,10 +14,10 @@ colors:
   input-border: "#e3d6c7"
   heading: "#514337"
   body-text: "#66594d"
-  secondary-text: "#7a6e61"
+  secondary-text: "#74685b"
   muted-icon: "#b6a797"
   success: "#6f9277"
-  success-ink: "#557560"
+  success-ink: "#4f6e59"
   success-soft: "#e6eee6"
   danger: "#c87870"
   danger-ink: "#9e5149"
@@ -171,7 +171,7 @@ The system rejects cold gray, pure black, neon, saturated or purple-blue gradien
 A warm, low-chroma cream and earth palette with one muted-brown voice and soft, labelled status tints.
 
 ### Primary
-- **Teak Brown** (#93704f): primary buttons, active states, links, checked switches. White text on it passes 4.5:1. Hover deepens to **Oiled Teak** (#886342).
+- **Teak Brown** (#8e6b4b): primary buttons, active states, links, checked switches. White text on it passes 4.5:1. Hover deepens to **Oiled Teak** (#886342).
 - **Sandalwood** (#a9825e): icons, highlights, chart lines, appointment blocks, focus ring. Graphics only, never text.
 
 ### Neutral
@@ -183,11 +183,11 @@ A warm, low-chroma cream and earth palette with one muted-brown voice and soft, 
 - **Hairline Beige** (#ede4da): card outlines and dividers. **Input Beige** (#e3d6c7): form field outlines and unchecked switches.
 - **Coffee** (#514337): headings, important numbers, primary labels.
 - **Warm Ink** (#66594d): body text.
-- **Driftwood** (#7a6e61): descriptions, metadata, placeholders (4.5:1 on cream).
+- **Driftwood** (#74685b): descriptions, metadata, placeholders (4.5:1 on cream).
 - **Dry Reed** (#b6a797): decorative icons only.
 
 ### Status
-- **Sage** success: dot/fill #6f9277, text #557560, tint #e6eee6.
+- **Sage** success: dot/fill #6f9277, text #4f6e59, tint #e6eee6.
 - **Clay Rose** danger: dot/fill #c87870, text #9e5149, tint #f6e5e1.
 - **Amber Husk** pending: text #72543e on tint #f2e6d6.
 
@@ -197,7 +197,7 @@ A warm, low-chroma cream and earth palette with one muted-brown voice and soft, 
 ### Named Rules
 **The 60-30-10 Rule.** Cream and warm-white make up about 60% of any screen, beige fills, borders, and text about 30%, and brown plus status colors at most 10%, only where attention is needed.
 
-**The Graphics-Only Rule.** Sandalwood (#a9825e) and the bright status fills (#6f9277, #c87870) never carry text; text uses the matching ink (#557560, #9e5149, #72543e).
+**The Graphics-Only Rule.** Sandalwood (#a9825e) and the bright status fills (#6f9277, #c87870) never carry text; text uses the matching ink (#4f6e59, #9e5149, #72543e).
 
 **The Never-Color-Alone Rule.** Every status shown by color also has a word or icon (badge with label, dot plus text).
 
@@ -290,8 +290,8 @@ Where the product sends messages (LINE), a chat-style preview sits on Beige Seco
 
 ### Do:
 - **Do** keep the canvas Cream Canvas (#f8f3ed) everywhere and put content on Warm Linen (#fffcf8) cards with a Hairline Beige border.
-- **Do** use Teak Brown (#93704f) only for the primary action on a view and for active/selected states.
-- **Do** pair every status color with a label, and use the ink shade (#557560, #9e5149, #72543e) for status text.
+- **Do** use Teak Brown (#8e6b4b) only for the primary action on a view and for active/selected states.
+- **Do** pair every status color with a label, and use the ink shade (#4f6e59, #9e5149, #72543e) for status text.
 - **Do** use tabular figures for all money, time, and counts.
 - **Do** keep touch targets at least 40px (44px for primary actions on touch screens) and respect reduced motion.
 - **Do** show clear confirmation dialogs, with a reason field, for destructive or money-moving actions.

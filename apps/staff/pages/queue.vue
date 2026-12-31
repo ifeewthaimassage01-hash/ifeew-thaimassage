@@ -815,7 +815,7 @@ async function submitClock(pin: string) {
           :key="r.queue_id"
           :data-drop-id="r.queue_id"
           class="grid grid-cols-1 gap-2 rounded-lg border bg-card px-3 py-2.5"
-          :class="[overId === r.queue_id ? 'outline-3 outline-primary' : '', dragId === r.queue_id ? 'opacity-50' : '', isOverdue(r) ? 'border-danger ring-1 ring-danger/40' : newIds.has(r.queue_id) ? 'border-primary ring-2 ring-primary/30' : 'border-border', c.key === 'done' ? 'opacity-70' : '']"
+          :class="[overId === r.queue_id ? 'outline-3 outline-primary' : '', dragId === r.queue_id ? 'opacity-50' : '', isOverdue(r) ? 'border-danger ring-1 ring-danger/40' : newIds.has(r.queue_id) ? 'border-primary ring-2 ring-primary/30' : 'border-border', c.key === 'done' ? 'bg-muted/60' : '']"
         >
           <div class="flex items-center gap-3">
             <!-- ที่จับสำหรับลากไปรวมบิล (คีย์บอร์ดใช้เมนู ⋮ แทน) -->
