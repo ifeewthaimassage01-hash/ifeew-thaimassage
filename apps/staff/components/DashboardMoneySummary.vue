@@ -31,6 +31,8 @@ const staff = ref<TherapistSummaryRow[]>([])
 const received = ref({ cash: 0, transfer: 0, deposit: 0, refunds: 0, forfeited: 0 }) // รายได้แยกตามวิธีรับเงิน
 const shopExpenses = ref<Array<{ id: string; note: string; amount: number }>>([]) // รายจ่ายร้านทีละรายการ
 const detailOpen = ref(false)
+// เงินที่รับในวันที่เลือกแต่เป็นบิลของวันอื่น (ค้างจ่าย) — รวมอยู่ในรายได้แล้ว แสดงแยกให้เทียบกับ Statement ได้
+const otherDay = ref<Array<{ id: string; bill: string; date: string; amount: number }>>([])
 const walkInFuel = ref<Record<string, number>>({}) // ค่าน้ำมันต่อชื่อหมอวิ่ง
 const loading = ref(false)
 const error = ref<string | null>(null)
@@ -42,11 +44,14 @@ async function load() {
   loading.value = true
   try {
     const range = { p_from: day.value, p_to: day.value }
-    const [money, people, report, spent] = await Promise.all([
+    const [money, people, report, spent, late] = await Promise.all([
       must(supabase.rpc('branch_money_summary', { p_branch_id: props.branchId, ...range })),
       must(supabase.rpc('therapist_work_summary', { p_company_id: company.value.company_id, p_branch_id: props.branchId, ...range })),
       must(supabase.rpc('finance_report', { p_company_id: company.value.company_id, p_branch_id: props.branchId, p_group: 'DAY', ...range })),
       must(supabase.rpc('expenses_list', { p_company_id: company.value.company_id, p_branch_id: props.branchId, ...range })),
+      must(supabase.from('payments').select('id, amount, invoices!inner(invoice_number, business_date), pos_sessions!inner(business_date)')
+        .eq('branch_id', props.branchId).eq('status', 'SUCCESS')
+        .eq('pos_sessions.business_date', range.p_from).neq('invoices.business_date', range.p_from)),
     ])
     // ค่าน้ำมันรายคนไม่อยู่ในสรุปค่าแรง: รวมจากงานที่เสร็จ (เฉพาะวันที่มีหมอวิ่ง)
     const fuel: Record<string, number> = {}
@@ -69,6 +74,10 @@ async function load() {
         .filter((x) => x.status === 'RECORDED' && x.category !== 'FREELANCE_FUEL')
         .map((x) => ({ id: x.expense_id, note: x.note, amount: n(x.amount) }))
       data.value = money as unknown as MoneySummary
+      // ชนิดข้อมูลในโปรเจกต์ยังไม่รู้จักความสัมพันธ์ payments → invoices จึงต้องระบุเอง
+      otherDay.value = ((late ?? []) as unknown as Array<{ id: string; amount: number; invoices: { invoice_number: string; business_date: string } }>).map((x) => ({
+        id: x.id, bill: x.invoices.invoice_number, date: x.invoices.business_date, amount: n(x.amount),
+      }))
       staff.value = people as unknown as TherapistSummaryRow[]
       error.value = null
     }
@@ -139,6 +148,7 @@ const tiles = computed(() => {
     {
       key: 'revenue', label: 'รายได้รวม', icon: TrendingUp, value: money(n(d.revenue)), box: plain, ink: 'text-heading',
       note: `ลูกค้า ${customers.value.total} คน`,
+      extra: otherDayTotal.value ? `ในนี้เป็นบิลวันอื่น ${formatBaht(otherDayTotal.value)}` : '',
       // เงินที่รับเข้ามาแยกตามวิธี (รวมกันได้เท่ารายได้)
       lines: [
         { key: 'cash', label: 'เงินสด', value: money(r.cash) },
@@ -189,6 +199,16 @@ const details = computed(() => {
         { label: 'มัดจำที่ริบ', value: money(r.forfeited) },
       ] as Row[],
     },
+    ...(otherDay.value.length ? [{
+      title: 'เงินที่รับ แยกตามวันของบิล', total: money(r.cash + r.transfer + r.deposit),
+      formula: 'Statement นับตามวันของบิล จึงไม่รวมบิลวันอื่นไว้ในวันนี้',
+      rows: [
+        { label: 'บิลของวันที่เลือก', value: money(r.cash + r.transfer + r.deposit - otherDayTotal.value) },
+        ...otherDay.value.map((x): Row => ({
+          label: `บิลวันที่ ${bangkokDateLong(bangkokIso(x.date, '12:00'))}`, value: money(x.amount), hint: x.bill,
+        })),
+      ] as Row[],
+    }] : []),
     {
       title: 'ค่ามือหมอประจำ', total: money(commission),
       formula: 'ค่ามือ + การันตี + รายการปรับ (ทิปเป็นเงินของหมอ ไม่หักจากรายได้ร้าน)',
@@ -223,6 +243,7 @@ const details = computed(() => {
     },
   ]
 })
+const otherDayTotal = computed(() => otherDay.value.reduce((sum, x) => sum + x.amount, 0))
 const periodLabel = computed(() => (chosen.value ? ` ${bangkokDateLong(bangkokIso(chosen.value, '12:00'))}` : 'วันนี้'))
 </script>
 
@@ -255,6 +276,7 @@ const periodLabel = computed(() => (chosen.value ? ` ${bangkokDateLong(bangkokIs
         </span>
         <span class="num text-lg leading-tight font-semibold" :class="t.ink">{{ t.value }}</span>
         <span v-if="t.note" class="text-xs text-muted-foreground">{{ t.note }}</span>
+        <span v-if="'extra' in t && t.extra" class="text-xs font-medium text-heading">{{ t.extra }}</span>
         <dl v-if="t.lines.length" class="m-0 grid text-xs leading-5">
           <div v-for="l in t.lines" :key="l.key" class="flex justify-between gap-2">
             <dt class="min-w-0 text-muted-foreground">{{ l.label }}</dt><dd class="num m-0 shrink-0 text-foreground">{{ l.value }}</dd>
