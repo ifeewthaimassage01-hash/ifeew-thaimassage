@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // OWNER: บริการ + ช่วงเวลา + ราคา + ค่าแรงหมอนวด (ต่อสาขา) และหมวดหมู่
 // แก้ราคา/ค่าแรงเดิม = OWNER เท่านั้น (เหตุผลไม่บังคับ — migration 032)
-import { EllipsisVertical, History, Image as ImageIcon, Pencil, Plus, Power, Trash2 } from '@lucide/vue'
+import { ArrowUpDown, EllipsisVertical, History, Image as ImageIcon, Pencil, Plus, Power, Trash2 } from '@lucide/vue'
 import {
   bangkokToday,
   formatBaht,
@@ -29,6 +29,7 @@ const pricing = ref<BranchServicePricing[]>([])
 const loading = ref(false)
 const message = ref<{ type: 'success' | 'error'; text: string } | null>(null)
 const saving = ref(false)
+const orderOpen = ref(false) // หน้าต่างจัดลำดับ
 const ok = (text: string) => (message.value = { type: 'success', text })
 const fail = (e: unknown, fallback?: string) => (message.value = { type: 'error', text: errorText(e, fallback) })
 
@@ -320,6 +321,7 @@ async function removeCategory(c: Category) {
   <div class="mx-auto max-w-4xl">
     <PageHeader title="บริการและราคา">
       <template #actions>
+        <Button variant="outline" :disabled="loading || !services.length" @click="orderOpen = true"><ArrowUpDown /> จัดลำดับ</Button>
         <Button v-if="tab === 'services'" @click="openService()"><Plus /> เพิ่มบริการ</Button>
         <Button v-else @click="openCategory()"><Plus /> เพิ่มหมวดหมู่</Button>
       </template>
@@ -424,6 +426,8 @@ async function removeCategory(c: Category) {
         </li>
       </ul>
     </SectionCard>
+
+    <ServiceOrderDialog v-model:open="orderOpen" :categories="categories" :services="services" @saved="ok('บันทึกลำดับแล้ว'); load()" />
 
     <!-- ฟอร์มบริการ -->
     <Dialog v-model:open="dialog">
