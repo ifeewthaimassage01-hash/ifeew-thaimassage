@@ -103,7 +103,7 @@ function mergePair(sourceId: string, targetId: string): [Row, Row] | null {
   const fits = (x: Row, y: Row) => canMerge(x) && mergeTargets(x).some((o) => o.order_id === y.order.order_id)
   return fits(a, b) ? [a, b] : fits(b, a) ? [b, a] : null
 }
-const { dragId, overId, point: dragPoint, start: startDrag } = useDragDrop({
+const { dragId, overId, point: dragPoint, start: startDrag, hold: holdDrag } = useDragDrop({
   canDrop: (source, target) => !!mergePair(source, target),
   onDrop: (source, target) => {
     const pair = mergePair(source, target)
@@ -814,17 +814,18 @@ async function submitClock(pin: string) {
           v-for="r in g.rows"
           :key="r.queue_id"
           :data-drop-id="r.queue_id"
+          @pointerdown="canMerge(r) && holdDrag($event, r.queue_id)"
           class="grid grid-cols-1 gap-2 rounded-lg border bg-card px-3 py-2.5"
-          :class="[overId === r.queue_id ? 'outline-3 outline-primary' : '', dragId === r.queue_id ? 'opacity-50' : '', isOverdue(r) ? 'border-danger ring-1 ring-danger/40' : newIds.has(r.queue_id) ? 'border-primary ring-2 ring-primary/30' : 'border-border', c.key === 'done' ? 'bg-muted/60' : '']"
+          :class="[canMerge(r) ? 'select-none [-webkit-touch-callout:none]' : '', overId === r.queue_id ? 'outline-3 outline-primary' : '', dragId === r.queue_id ? 'opacity-50' : '', isOverdue(r) ? 'border-danger ring-1 ring-danger/40' : newIds.has(r.queue_id) ? 'border-primary ring-2 ring-primary/30' : 'border-border', c.key === 'done' ? 'bg-muted/60' : '']"
         >
           <div class="flex items-center gap-3">
             <!-- ที่จับสำหรับลากไปรวมบิล (คีย์บอร์ดใช้เมนู ⋮ แทน) -->
             <span
               v-if="canMerge(r)"
               class="-mr-2 -ml-2 grid shrink-0 cursor-grab touch-none place-items-center self-stretch px-1 text-muted-soft select-none [-webkit-touch-callout:none]"
-              title="ลากไปวางบนคิวอื่นเพื่อรวมบิล"
+              title="ลาก (หรือกดค้างที่การ์ด) ไปวางบนคิวอื่นเพื่อรวมบิล"
               aria-hidden="true"
-              @pointerdown="startDrag($event, r.queue_id)"
+              @pointerdown.stop="startDrag($event, r.queue_id)"
             ><GripVertical class="size-5" /></span>
             <!-- แตะส่วนนี้ = ดูรายละเอียดคิว -->
             <div
