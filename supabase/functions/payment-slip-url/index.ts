@@ -23,7 +23,14 @@ Deno.serve(async (req) => {
   const db = userClient(req)
   const { data, error } = await db.from('payment_slip_checks').select('slip_path').eq('slip_path', requested).limit(1).maybeSingle()
   if (error) return dbErrorResponse(req, error)
-  const path = (data as { slip_path: string } | null)?.slip_path
+  let path = (data as { slip_path: string } | null)?.slip_path
+  if (!path) {
+    // รูปใบที่ 2 เป็นต้นไปของการแนบเดียวกัน (migration 109)
+    const { data: extra, error: xErr } = await db.from('payment_slip_checks').select('id')
+      .contains('extra_slip_paths', [requested]).limit(1).maybeSingle()
+    if (xErr) return dbErrorResponse(req, xErr)
+    if (extra) path = requested
+  }
   if (!path) return json(req, 404, { error_code: 'NOT_FOUND' })
 
   if (path.startsWith(CLOUDINARY_PREFIX)) {

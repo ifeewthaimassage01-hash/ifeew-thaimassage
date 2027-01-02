@@ -3,7 +3,7 @@
 // แก้: เจ้าของร้านเท่านั้น (migration 104)
 // ยกเลิก: เจ้าของร้านยกเลิกได้ทันที; พนักงานส่งคำขอให้เจ้าของร้าน
 // OWNER: รายจ่ายสำนักงานใหญ่, อนุมัติ/ปฏิเสธคำขอยกเลิก
-import { EllipsisVertical, Fuel, Image as ImageIcon, Pencil, Plus, ReceiptText } from '@lucide/vue'
+import { EllipsisVertical, Fuel, Image as ImageIcon, Pencil, Plus, ReceiptText, X } from '@lucide/vue'
 import { addDays, bangkokToday, formatBaht, type ExpenseRow } from '@ifeew/shared'
 
 
@@ -79,8 +79,9 @@ watch(() => company.value?.company_id, async (id) => {
 // ---------------------------------------------------------------------------
 const dialog = ref(false)
 const form = reactive({ amount: '' as number | string, note: '', occurredOn: bangkokToday() })
-const photo = ref<File | null>(null)
-const photoPreview = ref<string | null>(null)
+// แนบได้หลายรูป: รูปแรกเก็บที่ expenses.photo_path รูปที่เหลือที่ extra_photo_paths (migration 109)
+const MAX_PHOTOS = 5
+const photos = ref<Array<{ file: File; url: string }>>([])
 const editing = ref<ExpenseRow | null>(null) // null = บันทึกใหม่
 // เจ้าของร้านบันทึกใหม่ที่สาขา: เลือกว่าเป็นของใคร (ของเจ้าของร้าน = พนักงานไม่เห็น)
 const payer = ref<'STAFF' | 'OWNER'>('STAFF')
@@ -96,37 +97,51 @@ function openForm(r: ExpenseRow | null) {
   Object.assign(form, r
     ? { amount: Number(r.amount), note: r.note, occurredOn: r.occurred_on }
     : { amount: '', note: '', occurredOn: bangkokToday() })
-  photo.value = null
-  photoPreview.value = null
+  clearPhotos()
   dialog.value = true
 }
 
-function onPhoto(e: Event) {
-  const file = (e.target as HTMLInputElement).files?.[0] ?? null
-  if (file && (file.size > 5 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type))) {
+function clearPhotos() {
+  for (const x of photos.value) URL.revokeObjectURL(x.url)
+  photos.value = []
+}
+
+function removePhoto(n: number) {
+  URL.revokeObjectURL(photos.value[n]!.url)
+  photos.value.splice(n, 1)
+}
+
+function onPhotos(files: File[]) {
+  if (files.some((f) => f.size > 5 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(f.type))) {
     message.value = { type: 'error', text: 'รองรับรูป JPG/PNG/WebP ไม่เกิน 5 MB' }
     return
   }
-  photo.value = file
-  photoPreview.value = file ? URL.createObjectURL(file) : null
+  if (photos.value.length + files.length > MAX_PHOTOS) {
+    message.value = { type: 'error', text: `แนบรูปได้สูงสุด ${MAX_PHOTOS} รูป` }
+    return
+  }
+  photos.value.push(...files.map((file) => ({ file, url: URL.createObjectURL(file) })))
 }
 
 async function save() {
   const target = editing.value
-  if (!company.value || (!target && !photo.value) || !(Number(form.amount) > 0) || !form.note.trim()) {
+  if (!company.value || (!target && !photos.value.length) || !(Number(form.amount) > 0) || !form.note.trim()) {
     message.value = { type: 'error', text: target ? 'กรุณากรอกจำนวนเงินและหมายเหตุ' : 'กรุณากรอกจำนวนเงิน หมายเหตุ และแนบรูป' }
     return
   }
   saving.value = true
   try {
     // แก้โดยไม่เปลี่ยนรูป = ไม่ต้องอัปโหลด
-    let path: string | null = null
-    if (photo.value) {
-      const ext = photo.value.type === 'image/png' ? 'png' : photo.value.type === 'image/webp' ? 'webp' : 'jpg'
-      path = `${company.value.company_id}/${branchId.value ?? 'hq'}/${crypto.randomUUID()}.${ext}`
-      const { error: upErr } = await supabase.storage.from('expense-photos').upload(path, photo.value, { contentType: photo.value.type })
+    const paths: string[] = []
+    for (const { file } of photos.value) {
+      const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg'
+      const p = `${company.value.company_id}/${branchId.value ?? 'hq'}/${crypto.randomUUID()}.${ext}`
+      const { error: upErr } = await supabase.storage.from('expense-photos').upload(p, file, { contentType: file.type })
       if (upErr) throw upErr
+      paths.push(p)
     }
+    const path = paths[0] ?? null
+    const extraPaths = paths.slice(1)
     if (target) {
       await must(supabase.rpc('owner_update_expense', {
         p_expense_id: target.expense_id,
@@ -135,8 +150,13 @@ async function save() {
         p_occurred_on: form.occurredOn,
         p_photo_path: path,
       }))
+      // เลือกรูปใหม่ = แทนที่รูปเดิมทั้งชุด
+      const replaceExtras = !!path && (extraPaths.length > 0 || !!extras.value[target.expense_id]?.length)
+      const saved = replaceExtras ? await saveExtras(target.expense_id, extraPaths) : true
       dialog.value = false
-      message.value = { type: 'success', text: 'แก้รายจ่ายแล้ว' }
+      message.value = saved
+        ? { type: 'success', text: 'แก้รายจ่ายแล้ว' }
+        : { type: 'error', text: 'แก้รายจ่ายแล้ว แต่รูปที่ 2 เป็นต้นไปไม่ถูกบันทึก' }
       await load()
       return
     }
@@ -148,11 +168,15 @@ async function save() {
       p_photo_path: path!,
       p_occurred_on: form.occurredOn,
     }
-    await must(choosePayer.value && payer.value === 'STAFF'
+    const id = await must(choosePayer.value && payer.value === 'STAFF'
       ? supabase.rpc('owner_record_staff_expense', { ...expense, p_branch_id: branchId.value! })
       : supabase.rpc('pos_record_expense', { ...expense, p_from_drawer: false }))
+    // รายจ่ายบันทึกแล้ว: รูปเพิ่มพลาดก็ปิดหน้าต่าง ไม่ให้กดบันทึกซ้ำเป็นรายการใหม่
+    const saved = extraPaths.length ? await saveExtras(id as string, extraPaths) : true
     dialog.value = false
-    message.value = { type: 'success', text: Number(form.amount) > threshold.value ? 'บันทึกแล้ว (รายจ่ายสูง แจ้งเจ้าของร้าน)' : 'บันทึกรายจ่ายแล้ว' }
+    message.value = saved
+      ? { type: 'success', text: Number(form.amount) > threshold.value ? 'บันทึกแล้ว (รายจ่ายสูง แจ้งเจ้าของร้าน)' : 'บันทึกรายจ่ายแล้ว' }
+      : { type: 'error', text: 'บันทึกรายจ่ายแล้ว แต่รูปที่ 2 เป็นต้นไปไม่ถูกบันทึก' }
     await load()
   } catch (e) {
     fail(e)
@@ -161,24 +185,37 @@ async function save() {
   }
 }
 
+async function saveExtras(expenseId: string, paths: string[]) {
+  const { error } = await supabase.rpc('pos_set_expense_extra_photos', { p_expense_id: expenseId, p_paths: paths })
+  return !error
+}
+
 // รูปย่อในรายการ: เซ็น URL ทีเดียวทั้งชุด (bucket เป็น private) · ขอไม่สำเร็จ = แสดงไอคอนแทน
 const thumbs = ref<Record<string, string>>({})
+const extras = ref<Record<string, string[]>>({}) // expense_id → รูปที่ 2 เป็นต้นไป
+const photoPaths = (r: ExpenseRow) => (r.photo_path ? [r.photo_path, ...(extras.value[r.expense_id] ?? [])] : [])
 watch(rows, async (list) => {
-  const paths = list.flatMap((r) => (r.photo_path ? [r.photo_path] : []))
-  if (!paths.length) return
-  const { data } = await supabase.storage.from('expense-photos').createSignedUrls(paths, 3600)
+  const withPhoto = list.filter((r) => r.photo_path)
+  if (!withPhoto.length) return
+  // ยังไม่รัน migration 109 = ไม่มีคอลัมน์ ถือว่ามีรูปเดียว
+  const { data: more } = await supabase.from('expenses').select('id, extra_photo_paths').in('id', withPhoto.map((r) => r.expense_id))
+  extras.value = Object.fromEntries((more ?? []).map((x) => [x.id, x.extra_photo_paths ?? []]))
+  const { data } = await supabase.storage.from('expense-photos').createSignedUrls(withPhoto.map((r) => r.photo_path!), 3600)
   thumbs.value = Object.fromEntries((data ?? []).flatMap((d) => (d.path && d.signedUrl ? [[d.path, d.signedUrl]] : [])))
 })
 
 // รูปเต็ม: เปิดเป็นหน้าต่างในหน้าเดิม
-const viewing = ref<{ note: string; url: string | null; failed: boolean } | null>(null)
+const viewing = ref<{ note: string; url: string[] | null; failed: boolean } | null>(null)
 async function viewPhoto(r: ExpenseRow) {
   if (!r.photo_path) return
-  const shown = { note: r.note, url: null as string | null, failed: false }
+  const shown = { note: r.note, url: null as string[] | null, failed: false }
   viewing.value = shown
-  const { data } = await supabase.storage.from('expense-photos').createSignedUrl(r.photo_path, 300)
+  const paths = photoPaths(r)
+  const { data } = await supabase.storage.from('expense-photos').createSignedUrls(paths, 300)
   if (viewing.value?.note !== shown.note) return
-  viewing.value = { note: r.note, url: data?.signedUrl ?? null, failed: !data?.signedUrl }
+  const urls = (data ?? []).flatMap((d) => (d.signedUrl ? [d.signedUrl] : []))
+  const failed = urls.length < paths.length
+  viewing.value = { note: r.note, url: failed ? null : urls, failed }
 }
 
 async function voidExpense(r: ExpenseRow) {
@@ -276,11 +313,12 @@ async function rejectVoid(r: ExpenseRow) {
             <button
               v-if="r.photo_path && thumbs[r.photo_path]"
               type="button"
-              class="size-11 overflow-hidden rounded-lg border border-border bg-muted focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:outline-none"
+              class="relative size-11 overflow-hidden rounded-lg border border-border bg-muted focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:outline-none"
               :aria-label="`ดูรูปหลักฐาน ${r.note}`"
               @click="viewPhoto(r)"
             >
               <img :src="thumbs[r.photo_path]" alt="" loading="lazy" class="size-full object-cover">
+              <span v-if="extras[r.expense_id]?.length" class="num absolute right-0 bottom-0 rounded-tl-md bg-black/70 px-1 text-xs text-white">{{ photoPaths(r).length }}</span>
             </button>
             <span v-else class="grid size-11 place-items-center rounded-full bg-muted text-brand-accent" :title="r.category === 'FREELANCE_FUEL' ? 'ค่าน้ำมันหมอวิ่ง' : 'รายจ่ายร้าน'">
               <Fuel v-if="r.category === 'FREELANCE_FUEL'" class="size-4" /><ReceiptText v-else class="size-4" />
@@ -351,9 +389,14 @@ async function rejectVoid(r: ExpenseRow) {
           <TextareaField v-model="form.note" label="จ่ายค่าอะไร" rows="2" placeholder="เช่น ซื้อน้ำมันนวด 2 ขวด" />
           <div class="grid gap-2">
             <span class="text-sm font-medium text-heading">รูปใบเสร็จ / หลักฐาน</span>
-            <p v-if="photo || editing?.photo_path" class="m-0 text-sm text-muted-foreground">เปลี่ยนรูป</p>
-            <ImagePicker @change="onPhoto" />
-            <img v-if="photoPreview" :src="photoPreview" alt="รูปหลักฐาน" class="max-h-48 rounded-lg border border-border object-contain">
+            <p v-if="editing?.photo_path" class="m-0 text-sm text-muted-foreground">เลือกรูปใหม่จะแทนรูปเดิมทั้งหมด</p>
+            <ul v-if="photos.length" class="m-0 grid list-none grid-cols-3 gap-2 p-0">
+              <li v-for="(x, n) in photos" :key="x.url" class="relative">
+                <img :src="x.url" :alt="`รูปหลักฐานที่ ${n + 1}`" class="h-28 w-full rounded-lg border border-border bg-muted object-contain">
+                <Button type="button" size="icon-sm" variant="secondary" class="absolute top-1 right-1" :aria-label="`เอารูปที่ ${n + 1} ออก`" @click="removePhoto(n)"><X /></Button>
+              </li>
+            </ul>
+            <ImagePicker v-if="photos.length < MAX_PHOTOS" multiple @change="onPhotos" />
           </div>
           <TextField v-if="isOwner" v-model="form.occurredOn" type="date" label="วันที่จ่าย" :max="bangkokToday()" />
           <Alert v-if="Number(form.amount) > threshold" variant="warning">

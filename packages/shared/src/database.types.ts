@@ -841,6 +841,7 @@ export type Database = {
       }
       expenses: {
         Row: Stamp & {
+          extra_photo_paths: string[]
           id: string
           company_id: string
           branch_id: string | null
@@ -1433,6 +1434,7 @@ export type Database = {
       abnormal_expenses: { Args: { p_company_id: string; p_from: string; p_to: string }; Returns: Json }
       my_earnings: { Args: { p_from: string; p_to: string }; Returns: Json }
       set_my_owner_pin: { Args: { p_company_id: string; p_pin: string }; Returns: undefined }
+      pos_set_expense_extra_photos: { Args: { p_expense_id: string; p_paths: string[] }; Returns: undefined }
       my_owner_pin_status: { Args: { p_company_id: string }; Returns: Json }
       merge_customers: {
         Args: { p_source_id: string; p_target_id: string; p_reason: string }

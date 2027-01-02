@@ -189,7 +189,11 @@ async function issue() {
 const method = ref<'CASH' | 'BANK_TRANSFER'>('CASH')
 // รับเต็มยอดค้างเสมอ (ไม่มีช่องกรอกยอด/เงินทอน) · ทิปแยกรายหมอ บวกเพิ่มจากยอดบิล
 const amount = computed(() => (invoice.value ? Number(invoice.value.balance) : 0))
-const slip = ref<SlipCheck | null>(null)
+// สลิปของการรับเงินครั้งนี้ แนบได้หลายรูป (ลูกค้าแบ่งโอน) — ผลตรวจล่าสุดถือรูปครบทุกใบ
+type Slips = SlipCheck & { slip_paths?: string[] }
+const MAX_SLIPS = 5
+const slip = ref<Slips | null>(null)
+const slipPaths = computed(() => (slip.value ? slip.value.slip_paths ?? [slip.value.slip_path] : []))
 const slipUploading = ref(false)
 let payKey = newIdempotencyKey()
 
@@ -236,18 +240,24 @@ watch([method, amount, tipTotal], () => {
   payKey = newIdempotencyKey()
 })
 
-async function onSlipSelected(e: Event) {
-  const file = (e.target as HTMLInputElement).files?.[0]
-  ;(e.target as HTMLInputElement).value = ''
-  if (!file || !invoice.value) return
+async function onSlipSelected(files: File[]) {
+  if (!invoice.value) return
+  const previous = slip.value
+  if (slipPaths.value.length + files.length > MAX_SLIPS) {
+    message.value = { type: 'error', text: `แนบสลิปได้สูงสุด ${MAX_SLIPS} รูป` }
+    return
+  }
   slipUploading.value = true
-  slip.value = null
   try {
     const form = new FormData()
-    form.append('file', file)
+    for (const file of files) form.append('file', file)
+    if (previous) form.append('previous_slip_check_id', previous.slip_check_id)
     form.append('invoice_id', invoice.value.invoice_id)
     form.append('amount', String(grandTotal.value))
-    slip.value = await callForm<SlipCheck>('pos-payment-slip', form)
+    const total = grandTotal.value
+    const check = await callForm<Slips>('pos-payment-slip', form)
+    // ยอด/ทิปเปลี่ยนระหว่างอัปโหลด = สลิปชุดนี้ใช้ไม่ได้แล้ว
+    if (total === grandTotal.value) slip.value = check
   } catch (err) {
     message.value = { type: 'error', text: edgeErrorText(err, 'อัปโหลดสลิปไม่สำเร็จ') }
   } finally {
@@ -311,11 +321,12 @@ onBeforeUnmount(stopBackCountdown)
 const slipUrl = async (path: string) => (await call<{ url: string }>('payment-slip-url', { slip_path: path })).url
 
 // รูปสลิปของการรับเงินแต่ละรายการ แสดงในใบเสร็จเลย
+const paymentSlips = ref<Record<string, string[]>>({})
 const slipImages = ref<Record<string, string>>({})
-watch(() => (invoice.value?.payments ?? []).flatMap((p) => (p.slip_path ? [p.slip_path] : [])).join(), async () => {
-  for (const p of invoice.value?.payments ?? []) {
-    const path = p.slip_path
-    if (!path || slipImages.value[path]) continue
+watch(() => (invoice.value?.payments ?? []).flatMap((p) => (p.slip_path ? [p.payment_id] : [])).join(), async () => {
+  paymentSlips.value = await fetchPaymentSlips(supabase, invoice.value?.payments ?? [])
+  for (const path of Object.values(paymentSlips.value).flat()) {
+    if (slipImages.value[path]) continue
     try {
       slipImages.value = { ...slipImages.value, [path]: await slipUrl(path) }
     } catch {
@@ -532,18 +543,20 @@ async function submitRefund() {
           <p class="m-0 text-[15px] text-muted-foreground">
             ให้ลูกค้าโอน <span class="num font-semibold text-heading">{{ formatBaht(grandTotal) }}</span><template v-if="tipTotal > 0"> (รวมทิป <span class="num">{{ formatBaht(tipTotal) }}</span>)</template> แล้วแนบรูปสลิป
           </p>
-          <template v-if="!slip">
-            <ImagePicker :disabled="slipUploading || !(amount > 0)" @change="onSlipSelected" />
-            <p v-if="slipUploading" class="m-0 text-sm text-muted-foreground">กำลังอัปโหลด…</p>
-          </template>
-          <template v-else>
-            <div class="flex items-center justify-between gap-3 rounded-lg bg-success-soft px-4 py-3 text-[15px] text-success-ink">
-              <span class="flex items-center gap-2"><CircleCheck class="size-5" /> แนบสลิปแล้ว</span>
-              <Button type="button" size="sm" variant="ghost" @click="viewSlip(slip.slip_path)">ดู</Button>
+          <template v-if="slip">
+            <div class="grid gap-1 rounded-lg bg-success-soft px-4 py-2 text-[15px] text-success-ink">
+              <div v-for="(path, n) in slipPaths" :key="path" class="flex items-center justify-between gap-3 py-1">
+                <span class="flex items-center gap-2"><CircleCheck class="size-5" /> แนบสลิปแล้ว<template v-if="slipPaths.length > 1"> · ใบที่ {{ n + 1 }}</template></span>
+                <Button type="button" size="sm" variant="ghost" @click="viewSlip(path)">ดู</Button>
+              </div>
             </div>
-            <p class="m-0 text-sm text-muted-foreground">เปลี่ยนรูป</p>
-            <ImagePicker :disabled="slipUploading" @change="onSlipSelected" />
+            <div class="flex items-center justify-between gap-3">
+              <p class="m-0 text-sm text-muted-foreground">{{ slipPaths.length < MAX_SLIPS ? 'มีสลิปอีกใบ แนบเพิ่มได้' : `ครบ ${MAX_SLIPS} รูปแล้ว` }}</p>
+              <Button type="button" size="sm" variant="ghost" :disabled="slipUploading" @click="slip = null">ลบแล้วแนบใหม่</Button>
+            </div>
           </template>
+          <ImagePicker v-if="slipPaths.length < MAX_SLIPS" multiple :disabled="slipUploading || !(amount > 0)" @change="onSlipSelected" />
+          <p v-if="slipUploading" class="m-0 text-sm text-muted-foreground">กำลังอัปโหลด…</p>
         </div>
 
         <Button size="lg" class="h-12 w-full text-base" :disabled="!canPay || saving" @click="pay">
@@ -567,19 +580,21 @@ async function submitRefund() {
               </span>
             </div>
             <div class="flex gap-1">
-              <Button v-if="p.slip_path" size="sm" variant="outline" @click="viewSlip(p.slip_path)">ดูสลิป</Button>
+              <Button v-if="p.slip_path && (paymentSlips[p.payment_id]?.length ?? 1) === 1" size="sm" variant="outline" @click="viewSlip(p.slip_path)">ดูสลิป</Button>
               <Button v-if="isOwner && p.status === 'SUCCESS' && p.method !== 'DEPOSIT' && Number(p.refunded) < Number(p.amount)"
                 size="sm" variant="ghost" class="text-danger-ink" @click="openRefund(p)">คืนเงิน</Button>
             </div>
-            <button
-              v-if="p.slip_path && slipImages[p.slip_path]"
-              type="button"
-              class="w-full overflow-hidden rounded-lg border border-border bg-muted focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:outline-none"
-              aria-label="ดูรูปสลิปเต็ม"
-              @click="viewSlip(p.slip_path)"
-            >
-              <img :src="slipImages[p.slip_path]" alt="สลิปโอนเงิน" class="h-72 w-full object-contain">
-            </button>
+            <template v-for="(path, n) in paymentSlips[p.payment_id] ?? []" :key="path">
+              <button
+                v-if="slipImages[path]"
+                type="button"
+                class="w-full overflow-hidden rounded-lg border border-border bg-muted focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:outline-none"
+                :aria-label="`ดูรูปสลิปเต็ม ใบที่ ${n + 1}`"
+                @click="viewSlip(path)"
+              >
+                <img :src="slipImages[path]" :alt="`สลิปโอนเงิน ใบที่ ${n + 1}`" class="h-72 w-full object-contain">
+              </button>
+            </template>
           </li>
         </ul>
         <div v-if="invoice.tips.length" class="mx-5 border-t border-border py-2.5 text-sm">

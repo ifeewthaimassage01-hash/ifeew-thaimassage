@@ -287,9 +287,10 @@ watch(() => detailInvoice.value?.invoice_id, async (id) => {
   if (!id) return
   try {
     const bill = (await must(supabase.rpc('pos_invoice', { p_invoice_id: id }))) as unknown as InvoiceView
-    const slips = await Promise.all(bill.payments.filter((p) => p.slip_path).map(async (p) => ({
-      id: p.payment_id,
-      url: (await callEdge<{ url: string }>('payment-slip-url', { slip_path: p.slip_path })).url,
+    const paths = Object.values(await fetchPaymentSlips(supabase, bill.payments)).flat()
+    const slips = await Promise.all(paths.map(async (path) => ({
+      id: path,
+      url: (await callEdge<{ url: string }>('payment-slip-url', { slip_path: path })).url,
     })))
     if (detailInvoice.value?.invoice_id === id) detailSlips.value = slips
   } catch {
@@ -996,7 +997,7 @@ async function submitClock(pin: string) {
                 :key="slip.id"
                 type="button"
                 class="overflow-hidden rounded-lg border border-border bg-muted focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:outline-none"
-                :aria-label="`ดูสลิปรายการที่ ${n + 1}`"
+                :aria-label="`ดูสลิปรูปที่ ${n + 1}`"
                 @click="viewingSlip = slip.url"
               >
                 <img :src="slip.url" alt="สลิปโอนเงิน" class="h-56 w-full object-contain">

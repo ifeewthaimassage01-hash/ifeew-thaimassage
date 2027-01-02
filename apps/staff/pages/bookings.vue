@@ -122,7 +122,7 @@ const statusVariant = (s: string): StatusVariant =>
 const slipDialog = ref(false)
 const slipRow = ref<StaffBookingRow | null>(null)
 const slipDeposit = ref<StaffBookingDeposit | null>(null)
-const slipUrl = ref<string | null>(null)
+const slipUrls = ref<string[]>([])
 // เปิดรูปสลิปไม่ได้ = ตรวจยอดไม่ได้ → แจ้งและกันการอนุมัติ (ปฏิเสธยังทำได้)
 const slipError = ref<string | null>(null)
 const reviewNote = ref('')
@@ -132,13 +132,21 @@ async function openSlip(r: StaffBookingRow, d: StaffBookingDeposit) {
   slipRow.value = r
   slipDeposit.value = d
   reviewNote.value = ''
-  slipUrl.value = null
+  slipUrls.value = []
   slipError.value = null
   slipDialog.value = true
   if (d.slip_path) {
-    const { data, error } = await supabase.storage.from('booking-slips').createSignedUrl(d.slip_path, 600)
-    slipUrl.value = data?.signedUrl ?? null
-    if (error || !data?.signedUrl) slipError.value = 'เปิดรูปสลิปไม่สำเร็จ · ปิดแล้วเปิดใหม่ หรืออนุมัติไม่ได้จนกว่าจะเห็นสลิป'
+    // รูปเพิ่ม (migration 109) — ยังไม่มีคอลัมน์ (42703) = มีรูปเดียว
+    const { data: row, error: rowError } = await useSupabaseClient<any>().from('booking_deposits')
+      .select('extra_slip_paths').eq('id', d.deposit_id).maybeSingle()
+    const paths = [d.slip_path, ...((row as { extra_slip_paths?: string[] } | null)?.extra_slip_paths ?? [])]
+    const { data, error } = await supabase.storage.from('booking-slips').createSignedUrls(paths, 600)
+    if (slipDeposit.value?.deposit_id !== d.deposit_id) return
+    slipUrls.value = (data ?? []).flatMap((x) => (x.signedUrl ? [x.signedUrl] : []))
+    // ต้องเห็นครบทุกใบก่อนอนุมัติ
+    if (error || (rowError && rowError.code !== '42703') || slipUrls.value.length < paths.length) {
+      slipError.value = 'เปิดรูปสลิปไม่สำเร็จ · ปิดแล้วเปิดใหม่ หรืออนุมัติไม่ได้จนกว่าจะเห็นสลิป'
+    }
   }
 }
 
@@ -437,7 +445,7 @@ async function submitCreate() {
         </DialogHeader>
         <div v-if="slipDeposit" class="-mx-6 grid gap-4 overflow-y-auto px-6">
           <Alert v-if="slipError" variant="destructive"><AlertDescription>{{ slipError }}</AlertDescription></Alert>
-          <img v-if="slipUrl" :src="slipUrl" alt="สลิปการโอนมัดจำ" class="mx-auto max-h-[45vh] rounded-lg border border-border">
+          <img v-for="(url, n) in slipUrls" :key="url" :src="url" :alt="`สลิปการโอนมัดจำ ใบที่ ${n + 1}`" class="mx-auto max-h-[45vh] rounded-lg border border-border">
           <dl class="m-0 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[15px]">
             <dt class="text-muted-foreground">ยอดมัดจำ</dt><dd class="num m-0 text-heading">{{ formatBaht(Number(slipDeposit.amount)) }}</dd>
             <dt class="text-muted-foreground">ยอดในสลิป</dt><dd class="num m-0 text-heading">{{ slipDeposit.slip_amount != null ? formatBaht(Number(slipDeposit.slip_amount)) : '—' }}</dd>

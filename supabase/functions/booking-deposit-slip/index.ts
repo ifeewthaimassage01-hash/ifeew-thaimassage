@@ -1,5 +1,5 @@
 // POST /functions/v1/booking-deposit-slip   (multipart/form-data)
-// fields: file (รูปสลิป), และอย่างใดอย่างหนึ่ง
+// fields: file (รูปสลิป ส่งซ้ำได้สูงสุด 5 ไฟล์ — มากกว่า 1 รูปให้พนักงานตรวจเอง), และอย่างใดอย่างหนึ่ง
 //   - token            : Tracking Token (Guest / ลิงก์ที่พนักงานส่งให้)
 //   - booking_id + company_code + Authorization: Bearer <JWT สมาชิก>
 // ขั้นตอน: ระบุการจอง -> เก็บสลิป (private bucket) -> SlipOK -> record_deposit_slip (DB ตรวจยอด/สลิปซ้ำซ้ำอีกชั้น)
@@ -9,6 +9,7 @@ import { checkSlipWithSlipOk, type SlipCheckResult } from '../_shared/slipok.ts'
 const TOKEN_RE = /^trk_[0-9a-f]{64}$/
 const TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
 const MAX_BYTES = 5 * 1024 * 1024
+const MAX_SLIPS = 5
 
 interface PaymentContext {
   booking_id: string
@@ -27,8 +28,9 @@ Deno.serve(async (req) => {
   } catch {
     return json(req, 400, { error_code: 'INVALID_BODY' })
   }
-  const file = form.get('file')
-  if (!(file instanceof File) || !TYPES[file.type] || file.size === 0 || file.size > MAX_BYTES) {
+  const files = form.getAll('file')
+  const valid = (f: FormDataEntryValue): f is File => f instanceof File && !!TYPES[f.type] && f.size > 0 && f.size <= MAX_BYTES
+  if (!files.length || files.length > MAX_SLIPS || !files.every(valid)) {
     return json(req, 400, { error_code: 'INVALID_FILE', message: 'รองรับ JPG/PNG/WebP ไม่เกิน 5 MB' })
   }
 
@@ -66,9 +68,16 @@ Deno.serve(async (req) => {
     }
 
     // 2) เก็บสลิป
-    const path = `${ctx.company_id}/${ctx.branch_id}/${ctx.booking_id}/${Date.now()}.${TYPES[file.type]}`
-    const { error: upErr } = await admin.storage.from('booking-slips').upload(path, file, { contentType: file.type })
-    if (upErr) throw upErr
+    const stamp = Date.now()
+    const paths: string[] = []
+    for (const [n, f] of files.entries()) {
+      const p = `${ctx.company_id}/${ctx.branch_id}/${ctx.booking_id}/${stamp}${n ? `-${n}` : ''}.${TYPES[f.type]}`
+      const { error: upErr } = await admin.storage.from('booking-slips').upload(p, f, { contentType: f.type })
+      if (upErr) throw upErr
+      paths.push(p)
+    }
+    const file = files[0]!
+    const path = paths[0]!
 
     // 3) ตรวจกับ SlipOK (ถ้ายังไม่ได้ตั้งค่า -> ส่งให้พนักงานตรวจ)
     const { data: account } = await admin
@@ -79,7 +88,10 @@ Deno.serve(async (req) => {
       .maybeSingle()
     const apiKey = Deno.env.get('SLIPOK_API_KEY')
     let result: SlipCheckResult
-    if (!apiKey || !account?.slipok_branch_id) {
+    if (files.length > 1) {
+      // หลายสลิป = ยอดแบ่งกันโอน ตรวจอัตโนมัติทีละใบไม่ได้
+      result = { outcome: 'REVIEW', code: null, message: `แนบสลิป ${files.length} รูป รอพนักงานตรวจ`, slip: {} }
+    } else if (!apiKey || !account?.slipok_branch_id) {
       result = { outcome: 'REVIEW', code: null, message: 'ระบบตรวจสลิปอัตโนมัติยังไม่ได้ตั้งค่า รอพนักงานตรวจ', slip: {} }
     } else {
       result = await checkSlipWithSlipOk({
@@ -101,7 +113,15 @@ Deno.serve(async (req) => {
       p_slip: result.slip,
     })
     if (recErr) return dbErrorResponse(req, recErr)
-    return json(req, 200, view)
+
+    // 5) รูปใบที่ 2 เป็นต้นไป — บันทึกไม่ได้ก็ยังถือว่าส่งรูปแรกสำเร็จ แล้วบอกจำนวนที่เก็บจริงให้หน้าเว็บเตือน
+    let slipCount = 1
+    if (paths.length > 1) {
+      const { error: xErr } = await admin.from('booking_deposits').update({ extra_slip_paths: paths.slice(1) }).eq('slip_path', path)
+      if (xErr) console.error('booking-deposit-slip extra', xErr)
+      else slipCount = paths.length
+    }
+    return json(req, 200, { ...(view as Record<string, unknown>), slip_count: slipCount })
   } catch (e) {
     console.error('booking-deposit-slip', e)
     return json(req, 500, { error_code: 'INTERNAL_ERROR' })

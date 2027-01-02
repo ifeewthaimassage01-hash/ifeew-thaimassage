@@ -26,7 +26,8 @@ const { code: companyCode } = useCompany()
 const { call } = useEdgeFunction()
 
 const qr = ref<string | null>(null)
-const file = ref<File | null>(null)
+const MAX_SLIPS = 5 // ลูกค้าแบ่งโอนหลายครั้งได้
+const files = ref<File[]>([])
 const fileInput = ref<HTMLInputElement | null>(null)
 const uploading = ref(false)
 const slipResult = ref<{ type: 'success' | 'warning' | 'destructive'; text: string } | null>(null)
@@ -52,34 +53,37 @@ watch(
 )
 
 function onFile(e: Event) {
-  file.value = (e.target as HTMLInputElement).files?.[0] ?? null
-  slipResult.value = null
+  files.value = [...((e.target as HTMLInputElement).files ?? [])]
+  slipResult.value = files.value.length > MAX_SLIPS ? { type: 'destructive', text: `ส่งสลิปได้สูงสุด ${MAX_SLIPS} รูป` } : null
 }
 
 async function uploadSlip() {
-  const f = file.value
-  if (!f) {
-    slipResult.value = { type: 'destructive', text: 'กรุณาเลือกรูปสลิป' }
+  const picked = files.value
+  if (!picked.length || picked.length > MAX_SLIPS) {
+    slipResult.value = { type: 'destructive', text: picked.length ? `ส่งสลิปได้สูงสุด ${MAX_SLIPS} รูป` : 'กรุณาเลือกรูปสลิป' }
     return
   }
   uploading.value = true
   slipResult.value = null
   try {
     const form = new FormData()
-    form.append('file', f)
+    for (const f of picked) form.append('file', f)
     if (props.token) form.append('token', props.token)
     else {
       form.append('booking_id', props.booking.booking_id)
       form.append('company_code', companyCode)
     }
-    const view = await call<BookingView>('booking-deposit-slip', form, !props.token)
+    const view = await call<BookingView & { slip_count?: number }>('booking-deposit-slip', form, !props.token)
     slipResult.value =
       view.slip_outcome === 'VERIFIED'
         ? { type: 'success', text: 'ชำระมัดจำเรียบร้อย การจองได้รับการยืนยันแล้ว' }
         : view.slip_outcome === 'REVIEW'
           ? { type: 'warning', text: 'ได้รับสลิปแล้ว รอพนักงานตรวจสอบ ระบบกันเวลาให้ระหว่างนี้' }
           : { type: 'destructive', text: `สลิปไม่ผ่าน: ${view.slip_message ?? 'กรุณาตรวจสอบแล้วส่งใหม่'}` }
-    file.value = null
+    if ((view.slip_count ?? 1) < picked.length) {
+      slipResult.value = { type: 'warning', text: 'ร้านได้รับเฉพาะสลิปรูปแรก กรุณาส่งรูปที่เหลือให้ร้านโดยตรง' }
+    }
+    files.value = []
     if (fileInput.value) fileInput.value.value = ''
     emit('updated', view)
   } catch (e) {
@@ -121,11 +125,12 @@ const tel = (p: string) => `tel:${p.replace(/\s|-/g, '')}`
             ref="fileInput"
             type="file"
             accept="image/jpeg,image/png,image/webp"
+            multiple
             aria-describedby="slip-hint"
             class="block w-full cursor-pointer rounded-lg border border-input bg-card text-[15px] file:mr-3 file:h-11 file:cursor-pointer file:border-0 file:bg-secondary file:px-4 file:font-medium file:text-secondary-foreground"
             @change="onFile"
           >
-          <p id="slip-hint" class="m-0 text-sm text-muted-foreground">ไฟล์ JPG, PNG หรือ WEBP</p>
+          <p id="slip-hint" class="m-0 text-sm text-muted-foreground">ไฟล์ JPG, PNG หรือ WEBP · โอนหลายครั้งเลือกได้สูงสุด {{ MAX_SLIPS }} รูป<template v-if="files.length > 1"> (เลือกแล้ว {{ files.length }} รูป)</template></p>
         </div>
         <Alert v-if="slipResult" :variant="slipResult.type"><AlertDescription>{{ slipResult.text }}</AlertDescription></Alert>
         <Button size="lg" class="w-full" :disabled="uploading" @click="uploadSlip">{{ uploading ? 'กำลังส่ง…' : 'ส่งสลิป' }}</Button>

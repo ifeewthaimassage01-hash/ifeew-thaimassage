@@ -65,6 +65,7 @@ function resetForm(c: EditContext) {
   paymentId.value = c.payments[0]?.payment_id ?? null
   method.value = null
   slipId.value = null
+  slipCount.value = 0
   reason.value = ''
   optionId.value = null
   moneyConfirmed.value = false
@@ -160,28 +161,40 @@ const needsSlip = computed(() => payment.value?.method === 'CASH' && !!method.va
 watch(paymentId, () => {
   method.value = null
   slipId.value = null
+  slipCount.value = 0
 })
 const canSavePayment = computed(() => {
   if (!ctx.value || ctx.value.refunded || !payment.value || payment.value.period_locked || !method.value || !reasonOk.value) return false
   return !needsSlip.value || !!slipId.value
 })
 
-async function onSlipSelected(e: Event) {
-  const input = e.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (!file || !ctx.value?.invoice_id || !payment.value) return
+// แนบได้หลายรูป (ลูกค้าแบ่งโอน) — ผลตรวจล่าสุดถือรูปครบทุกใบ
+const MAX_SLIPS = 5
+const slipCount = ref(0)
+function clearSlips() {
+  slipId.value = null
+  slipCount.value = 0
+}
+async function onSlipSelected(files: File[]) {
+  if (!ctx.value?.invoice_id || !payment.value) return
+  if (slipCount.value + files.length > MAX_SLIPS) {
+    message.value = { type: 'error', text: `แนบสลิปได้สูงสุด ${MAX_SLIPS} รูป` }
+    return
+  }
   const forPayment = payment.value.payment_id
   uploading.value = true
-  slipId.value = null
   message.value = null
   try {
     const body = new FormData()
-    body.append('file', file)
+    for (const file of files) body.append('file', file)
+    if (slipId.value) body.append('previous_slip_check_id', slipId.value)
     body.append('invoice_id', ctx.value.invoice_id)
     body.append('amount', String(payment.value.amount))
-    const check = await callForm<{ slip_check_id: string }>('pos-payment-slip', body)
-    if (paymentId.value === forPayment) slipId.value = check.slip_check_id
+    const check = await callForm<{ slip_check_id: string; slip_paths?: string[] }>('pos-payment-slip', body)
+    if (paymentId.value === forPayment) {
+      slipId.value = check.slip_check_id
+      slipCount.value = check.slip_paths?.length ?? 1
+    }
   } catch (err) {
     message.value = { type: 'error', text: edgeErrorText(err, 'อัปโหลดสลิปไม่สำเร็จ') }
   } finally {
@@ -313,12 +326,13 @@ async function save() {
                   <SegmentedControl v-model="method" :items="methodItems" label="เปลี่ยนเป็น" />
                 </div>
                 <template v-if="needsSlip">
-                  <p v-if="slipId" class="m-0 flex items-center gap-2 rounded-lg bg-success-soft px-4 py-3 text-[15px] text-success-ink">
-                    <CircleCheck class="size-5" /> แนบสลิปแล้ว
-                  </p>
+                  <div v-if="slipId" class="flex items-center justify-between gap-3 rounded-lg bg-success-soft px-4 py-2 text-[15px] text-success-ink">
+                    <span class="flex items-center gap-2"><CircleCheck class="size-5" /> แนบสลิปแล้ว {{ slipCount }} รูป</span>
+                    <Button type="button" size="sm" variant="ghost" :disabled="uploading" @click="clearSlips">ลบแล้วแนบใหม่</Button>
+                  </div>
                   <p v-if="uploading" class="m-0 text-sm text-muted-foreground">กำลังอัปโหลด…</p>
-                  <p v-else-if="slipId" class="m-0 text-sm text-muted-foreground">เปลี่ยนรูปสลิป</p>
-                  <ImagePicker :disabled="uploading" @change="onSlipSelected" />
+                  <p v-else-if="slipId && slipCount < MAX_SLIPS" class="m-0 text-sm text-muted-foreground">มีสลิปอีกใบ แนบเพิ่มได้</p>
+                  <ImagePicker v-if="slipCount < MAX_SLIPS" multiple :disabled="uploading" @change="onSlipSelected" />
                 </template>
               </template>
             </template>
